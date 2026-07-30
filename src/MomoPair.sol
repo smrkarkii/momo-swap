@@ -109,7 +109,7 @@ contract MomoPair is ERC20 {
     /// @notice Burns LP tokens and returns the underlying assets.
     /// @dev Redeems the proportional share of token0 and token1 held by the pool.
     /// @param to Address receiving the redeemed tokens.
-    function burn(address to) external {
+    function burn(address to) external returns (uint256, uint256) {
         // read the lp tokens held by the user
         uint256 lpAmount = balanceOf(address(this));
         if (lpAmount == 0) {
@@ -137,6 +137,7 @@ contract MomoPair is ERC20 {
         if (feeOn) {
             kLast = uint256(reserve0) * uint256(reserve1);
         }
+        return (token0Redeem, token1Redeem);
         emit Burn(to, lpAmount, token0Redeem, token1Redeem);
     }
 

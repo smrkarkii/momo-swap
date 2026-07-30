@@ -18,11 +18,7 @@ contract MomoFactory {
     address public feeToSetter;
 
     //events
-    event PairCreated(
-        address indexed token0,
-        address indexed token1,
-        address pair
-    );
+    event PairCreated(address indexed token0, address indexed token1, address pair);
     event FeeToUpdated(address indexed newFeeTo);
     event FeeToSetterUpdated(address indexed newFeeToSetter);
 
@@ -38,6 +34,7 @@ contract MomoFactory {
     constructor(address _feeToSetter) {
         feeToSetter = _feeToSetter;
     }
+
     /// @notice Creates a new liquidity pair for two ERC20 tokens.
     /// @dev Deploys the pair contract using CREATE2, ensuring a deterministic address.
     ///      The token addresses are sorted to guarantee that only one pair can exist
@@ -45,10 +42,7 @@ contract MomoFactory {
     /// @param token0 Address of the first token.
     /// @param token1 Address of the second token.
     /// @return pair Address of the newly created pair contract.
-    function createPair(
-        address token0,
-        address token1
-    ) external returns (address pair) {
+    function createPair(address token0, address token1) external returns (address pair) {
         if (token0 == token1) {
             revert MomoFactory__IdenticalTokens();
         }
@@ -57,9 +51,7 @@ contract MomoFactory {
             revert MomoFactory__ZeroAddress();
         }
 
-        (address tokenA, address tokenB) = token0 < token1
-            ? (token0, token1)
-            : (token1, token0);
+        (address tokenA, address tokenB) = token0 < token1 ? (token0, token1) : (token1, token0);
 
         if (getPair[tokenA][tokenB] != address(0)) {
             revert MomoFactory__PairAlreadyExists();
@@ -68,7 +60,6 @@ contract MomoFactory {
         bytes memory bytecode = type(MomoPair).creationCode;
         //Deterministic salt
         bytes32 salt = keccak256(abi.encodePacked(tokenA, tokenB));
-        address pair;
         assembly {
             pair := create2(0, add(bytecode, 32), mload(bytecode), salt)
         }
@@ -86,7 +77,6 @@ contract MomoFactory {
 
     /// @notice Returns the total number of liquidity pairs created.
     /// @return Number of deployed pair contracts.
-
     function allPairsLength() external view returns (uint256) {
         return allPairs.length;
     }
@@ -105,7 +95,7 @@ contract MomoFactory {
 
     /// @notice Sets the protocol fee recipient.
     /// @dev Protocol fees are disabled when the fee recipient is the zero address.
-    ///      Can only be called by the feeToSetter.
+    /// @dev Can only be called by the feeToSetter.
     /// @param _feeTo Address that will receive protocol fees.
     function setFeeTo(address _feeTo) external {
         if (msg.sender != feeToSetter) {
