@@ -263,7 +263,7 @@ contract MomoRouterTest is Test {
         token0.approve(address(router), amount0);
         token1.approve(address(router), amount1);
 
-        vm.expectRevert(MomoRouter.MomoRouter__MinimumAmountMatchFail.selector);
+        vm.expectRevert(MomoRouter.MomoRouter__SlippageCheckFail.selector);
         router.addLiquidity(address(token0), address(token1), amount0, amount1, minAmount0, minAmount1, deadline);
 
         vm.stopPrank();
@@ -304,9 +304,8 @@ contract MomoRouterTest is Test {
         vm.startPrank(user2);
         token0.approve(address(router), amount0);
         token1.approve(address(router), amount1);
-        uint256 totalSupplyBefore = pair.totalSupply();
 
-//returns in the order of user input
+        //returns in the order of user input
         (uint256 addedAmount1, uint256 addedAmount0, uint256 liquidity) =
             router.addLiquidity(address(token1), address(token0), amount1, amount0, minAmount1, minAmount0, deadline);
 
@@ -316,9 +315,181 @@ contract MomoRouterTest is Test {
 
         // Check that liquidity is greater than zero
         assertGt(liquidity, 0, "Liquidity should be greater than zero");
-       
-     
 
         vm.stopPrank();
     }
+
+    //tests for removeLiquidity function
+    function testRemoveAllLiquidity() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        //total supply before removing liquidity
+        uint256 totalSupplyBefore = pair.totalSupply();
+        router.removeLiquidity(address(token0), address(token1), liquidity, amountAMin, amountBMin, deadline);
+        vm.stopPrank();
+
+        // Check that the user's liquidity is now zero
+        assertEq(pair.balanceOf(user1), 0, "User1 liquidity should be zero after removal");
+        //supply after
+        uint256 totalSupplyAfter = pair.totalSupply();
+        // Check that the total supply has decreased by the amount of liquidity removed
+        assertEq(
+            totalSupplyBefore - totalSupplyAfter,
+            liquidity,
+            "Total supply should decrease by the amount of liquidity removed"
+        );
+    }
+
+    function testRemoveLiquidityAndCheckBalance() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        //user balances before removing liquidity
+        uint256 userToken0Before = token0.balanceOf(user1);
+        uint256 userToken1Before = token1.balanceOf(user1);
+
+        //balances of pool before removing liquidity
+        uint256 poolToken0Before = token0.balanceOf(address(pair));
+        uint256 poolToken1Before = token1.balanceOf(address(pair));
+
+        router.removeLiquidity(address(token0), address(token1), liquidity, amountAMin, amountBMin, deadline);
+        vm.stopPrank();
+
+        //user balances after removing liquidity
+        uint256 userToken0After = token0.balanceOf(user1);
+        uint256 userToken1After = token1.balanceOf(user1);
+
+        //balances of pool after removing liquidity
+        uint256 poolToken0After = token0.balanceOf(address(pair));
+        uint256 poolToken1After = token1.balanceOf(address(pair));
+
+        assertEq(poolToken0Before - poolToken0After, userToken0After - userToken0Before, "Pool token0 decrease should match user token0 increase");
+        assertEq(poolToken1Before - poolToken1After, userToken1After - userToken1Before, "Pool token1 decrease should match user token1 increase");
+
+        // Check that the user's token balances have increased by the expected amounts
+        assertGt(userToken0After, userToken0Before, "User1 token0 balance should increase after removal");
+        assertGt(userToken1After, userToken1Before, "User1 token1 balance should increase after removal");
+        
+    }
+
+    function testRemovePartialLiquidity() external liquidityAdded {
+        
+        uint256 liquidityBefore = pair.balanceOf(user1);
+        uint256 liquidityToRemove = liquidityBefore / 2;
+        uint256 amountAMin = 450e18;
+        uint256 amountBMin = 900e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidityToRemove);
+
+        //total supply before removing liquidity
+        uint256 totalSupplyBefore = pair.totalSupply();
+        router.removeLiquidity(address(token0), address(token1), liquidityToRemove, amountAMin, amountBMin, deadline);
+        vm.stopPrank();
+
+        // Check that the user's liquidityis now reduced by the amount removed
+        assertEq(pair.balanceOf(user1), liquidityBefore - liquidityToRemove, "User1 liquidity should be reduced by the amount removed");
+        //supply after
+        uint256 totalSupplyAfter = pair.totalSupply();
+        // Check that the total supply has decreased by the amount of liquidity removed
+        assertEq(
+            totalSupplyBefore - totalSupplyAfter,
+            liquidityToRemove,
+            "Total supply should decrease by the amount of liquidity removed"
+        );
+    }
+
+    function testRemoveLiquidityDeadlineFailure() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 10; // set deadline in the past
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        vm.expectRevert(MomoRouter.MomoRouter__DeadlineCrossed.selector);
+        vm.warp(block.timestamp + 20); // move time forward to cross the deadline
+        router.removeLiquidity(address(token0), address(token1), liquidity, amountAMin, amountBMin, deadline);
+
+        vm.stopPrank();
+    }
+
+    function testRemoveLiquidityNoPair() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        // Use token2 and token3 which have no pair
+        vm.expectRevert(MomoRouter.MomoRouter__NoLiquidityPair.selector);
+        router.removeLiquidity(address(token2), address(token3), liquidity, amountAMin, amountBMin, deadline);
+
+        vm.stopPrank();
+    }
+
+    function testRemoveLiquidityInsufficientLiquidity() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1) + 1; // more than user1 has
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        vm.expectRevert(MomoRouter.MomoRouter_InsufficientLiquidity.selector);
+        router.removeLiquidity(address(token0), address(token1), liquidity, amountAMin, amountBMin, deadline);
+
+        vm.stopPrank();
+    }
+
+    function testRemoveLiquiditySlippageFailure() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 2000e18; // set minAmount0 higher than what will be removed
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        vm.expectRevert(MomoRouter.MomoRouter__SlippageCheckFail.selector);
+        router.removeLiquidity(address(token0), address(token1), liquidity, amountAMin, amountBMin, deadline);
+
+        vm.stopPrank();
+    }
+
+    function testRemoveLiquidityTokenOrderOpposite() external liquidityAdded {
+        uint256 liquidity = pair.balanceOf(user1);
+        uint256 amountAMin = 900e18;
+        uint256 amountBMin = 1800e18;
+        uint256 deadline = block.timestamp + 100;
+
+        vm.startPrank(user1);
+        pair.approve(address(router), liquidity);
+
+        //returns in the order of user input
+        router.removeLiquidity(address(token1), address(token0), liquidity, amountBMin, amountAMin, deadline);
+        vm.stopPrank();
+
+        // Check that the user's liquidity is now zero
+        assertEq(pair.balanceOf(user1), 0, "User1 liquidity should be zero after removal");
+    }
+
+    
 }
+

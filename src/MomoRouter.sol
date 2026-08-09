@@ -16,7 +16,7 @@ contract MomoRouter {
         FACTORY = _factory;
     }
 
-    error MomoRouter__MinimumAmountMatchFail();
+    error MomoRouter__SlippageCheckFail();
     error MomoRouter__DeadlineCrossed();
     error MomoRouter__NoLiquidityPair();
     error MomoRouter_NoLiquidityOwned();
@@ -76,7 +76,7 @@ contract MomoRouter {
         (uint256 amount0, uint256 amount1) = pair.burn(msg.sender);
 
         if (amount0 < amountAMin || amount1 < amountBMin) {
-            revert MomoRouter__MinimumAmountMatchFail();
+            revert MomoRouter__SlippageCheckFail();
         }
     }
 
@@ -102,7 +102,7 @@ contract MomoRouter {
         amountOut = _calculateOutput(exactInput, pairContract, token0, token1);
 
         if (amountOut < amountOutMin) {
-            revert MomoRouter__MinimumAmountMatchFail();
+            revert MomoRouter__SlippageCheckFail();
         }
 
         IERC20(token0).safeTransferFrom(msg.sender, address(pairContract), exactInput);
@@ -154,7 +154,7 @@ contract MomoRouter {
         }
 
         if (minAmount0 > amountA || minAmount1 > amountB) {
-            revert MomoRouter__MinimumAmountMatchFail();
+            revert MomoRouter__SlippageCheckFail();
         }
 
         if (deadline < block.timestamp) {
