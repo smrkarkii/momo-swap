@@ -99,7 +99,7 @@ contract MomoRouter {
         }
         MomoPair pairContract = MomoPair(pairContractAddress);
 
-        amountOut = _calculateOutput(exactInput, pairContract, token0, token1);
+        amountOut = calculateOutput(exactInput, pairContract, token0, token1);
 
         if (amountOut < amountOutMin) {
             revert MomoRouter__SlippageCheckFail();
@@ -166,8 +166,8 @@ contract MomoRouter {
         }
     }
 
-    function _calculateOutput(uint256 input, MomoPair pairContract, address inputToken, address outputToken)
-        internal
+    function calculateOutput(uint256 input, MomoPair pairContract, address inputToken, address outputToken)
+        public
         view
         returns (uint256 amountOut)
     {

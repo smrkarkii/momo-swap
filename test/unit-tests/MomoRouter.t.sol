@@ -374,17 +374,23 @@ contract MomoRouterTest is Test {
         uint256 poolToken0After = token0.balanceOf(address(pair));
         uint256 poolToken1After = token1.balanceOf(address(pair));
 
-        assertEq(poolToken0Before - poolToken0After, userToken0After - userToken0Before, "Pool token0 decrease should match user token0 increase");
-        assertEq(poolToken1Before - poolToken1After, userToken1After - userToken1Before, "Pool token1 decrease should match user token1 increase");
+        assertEq(
+            poolToken0Before - poolToken0After,
+            userToken0After - userToken0Before,
+            "Pool token0 decrease should match user token0 increase"
+        );
+        assertEq(
+            poolToken1Before - poolToken1After,
+            userToken1After - userToken1Before,
+            "Pool token1 decrease should match user token1 increase"
+        );
 
         // Check that the user's token balances have increased by the expected amounts
         assertGt(userToken0After, userToken0Before, "User1 token0 balance should increase after removal");
         assertGt(userToken1After, userToken1Before, "User1 token1 balance should increase after removal");
-        
     }
 
     function testRemovePartialLiquidity() external liquidityAdded {
-        
         uint256 liquidityBefore = pair.balanceOf(user1);
         uint256 liquidityToRemove = liquidityBefore / 2;
         uint256 amountAMin = 450e18;
@@ -400,7 +406,11 @@ contract MomoRouterTest is Test {
         vm.stopPrank();
 
         // Check that the user's liquidityis now reduced by the amount removed
-        assertEq(pair.balanceOf(user1), liquidityBefore - liquidityToRemove, "User1 liquidity should be reduced by the amount removed");
+        assertEq(
+            pair.balanceOf(user1),
+            liquidityBefore - liquidityToRemove,
+            "User1 liquidity should be reduced by the amount removed"
+        );
         //supply after
         uint256 totalSupplyAfter = pair.totalSupply();
         // Check that the total supply has decreased by the amount of liquidity removed
@@ -490,6 +500,182 @@ contract MomoRouterTest is Test {
         assertEq(pair.balanceOf(user1), 0, "User1 liquidity should be zero after removal");
     }
 
+    function testSwapExactTokensForTokens() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 180e18;
+        uint256 deadline = block.timestamp + 100;
+
+        MockERC20(address(token0)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token0.approve(address(router), exactInput);
+         uint256 expectedAmountOut = router.calculateOutput(exactInput, pair, address(token0), address(token1));
+
+        uint256 amountOut = router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token0),
+            address(token1),
+            user2,
+            deadline
+        );
+
+        // Check that the output amount is greater than or equal to the minimum specified
+        assertGe(amountOut, amountOutMin, "Output amount is less than the minimum specified");
+       
+        assertEq(amountOut, expectedAmountOut, "Output amount does not match expected amount");
+
+        vm.stopPrank();
+    }
+
+    function testSwapExactTokensAndCheckBalances() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 180e18;
+        uint256 deadline = block.timestamp + 100;
+
+        MockERC20(address(token0)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token0.approve(address(router), exactInput);
+
+        //user balances before swap
+        uint256 userToken0Before = token0.balanceOf(user2);
+        uint256 userToken1Before = token1.balanceOf(user2);
+
+        //balances of pool before swap
+        uint256 poolToken0Before = token0.balanceOf(address(pair));
+        uint256 poolToken1Before = token1.balanceOf(address(pair));
+
+        router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token0),
+            address(token1),
+            user2,
+            deadline
+        );
+
+        //user balances after swap
+        uint256 userToken0After = token0.balanceOf(user2);
+        uint256 userToken1After = token1.balanceOf(user2);
+
+        //balances of pool after swap
+        uint256 poolToken0After = token0.balanceOf(address(pair));
+        uint256 poolToken1After = token1.balanceOf(address(pair));
+
+        assertEq(
+            userToken0Before - userToken0After,
+            poolToken0After - poolToken0Before,
+            "User token0 decrease should match pool token0 increase"
+        );
+        assertEq(
+            poolToken1Before - poolToken1After,
+            userToken1After - userToken1Before,
+            "Pool token1 decrease should match user token1 increase"
+        );
+
+        vm.stopPrank();
+    }
     
+    function testSwapExactTokensForTokensSlippageFails() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 190e18;
+        uint256 deadline = block.timestamp + 100;
+
+        MockERC20(address(token0)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token0.approve(address(router), exactInput);
+        vm.expectRevert(MomoRouter.MomoRouter__SlippageCheckFail.selector);
+        router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token0),
+            address(token1),
+            user2,
+            deadline
+        );
+
+      
+
+        vm.stopPrank();
+    }
+
+    function testSwapExactTokensForTokensDeadlineFails() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 180e18;
+        uint256 deadline = block.timestamp + 10; // set deadline in the past
+
+        MockERC20(address(token0)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token0.approve(address(router), exactInput);
+
+        vm.expectRevert(MomoRouter.MomoRouter__DeadlineCrossed.selector);
+        vm.warp(block.timestamp + 20); // move time forward to cross the deadline
+        router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token0),
+            address(token1),
+            user2,
+            deadline
+        );
+
+        vm.stopPrank();
+    }
+
+    function testSwapExactTokensForTokensNoPair() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 180e18;
+        uint256 deadline = block.timestamp + 100;
+
+        MockERC20(address(token2)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token2.approve(address(router), exactInput);
+
+        vm.expectRevert(MomoRouter.MomoRouter__NoLiquidityPair.selector);
+        router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token2),
+            address(token3),
+            user2,
+            deadline
+        );
+
+        vm.stopPrank();
+    }
+
+    function testSwapExactTokens_Token1AsInput() external liquidityAdded {
+        uint256 exactInput = 100e18;
+        uint256 amountOutMin = 35e18;
+        uint256 deadline = block.timestamp + 100;
+
+        MockERC20(address(token1)).mint(user2, exactInput);
+
+        vm.startPrank(user2);
+        token1.approve(address(router), exactInput);
+        uint256 expectedAmountOut = router.calculateOutput(exactInput, pair, address(token1), address(token0));
+
+        uint256 amountOut = router.swapExactTokensForTokens(
+            exactInput,
+            amountOutMin,
+            address(token1),
+            address(token0),
+            user2,
+            deadline
+        );
+
+        // Check that the output amount is greater than or equal to the minimum specified
+        assertGe(amountOut, amountOutMin, "Output amount is less than the minimum specified");
+       
+        assertEq(amountOut, expectedAmountOut, "Output amount does not match expected amount");
+
+        vm.stopPrank();
+    }
+
+
 }
 
