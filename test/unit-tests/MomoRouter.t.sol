@@ -509,20 +509,15 @@ contract MomoRouterTest is Test {
 
         vm.startPrank(user2);
         token0.approve(address(router), exactInput);
-         uint256 expectedAmountOut = router.calculateOutput(exactInput, pair, address(token0), address(token1));
+        uint256 expectedAmountOut = router.calculateOutput(exactInput, pair, address(token0), address(token1));
 
         uint256 amountOut = router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token0),
-            address(token1),
-            user2,
-            deadline
+            exactInput, amountOutMin, address(token0), address(token1), user2, deadline
         );
 
         // Check that the output amount is greater than or equal to the minimum specified
         assertGe(amountOut, amountOutMin, "Output amount is less than the minimum specified");
-       
+
         assertEq(amountOut, expectedAmountOut, "Output amount does not match expected amount");
 
         vm.stopPrank();
@@ -546,14 +541,7 @@ contract MomoRouterTest is Test {
         uint256 poolToken0Before = token0.balanceOf(address(pair));
         uint256 poolToken1Before = token1.balanceOf(address(pair));
 
-        router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token0),
-            address(token1),
-            user2,
-            deadline
-        );
+        router.swapExactTokensForTokens(exactInput, amountOutMin, address(token0), address(token1), user2, deadline);
 
         //user balances after swap
         uint256 userToken0After = token0.balanceOf(user2);
@@ -576,7 +564,7 @@ contract MomoRouterTest is Test {
 
         vm.stopPrank();
     }
-    
+
     function testSwapExactTokensForTokensSlippageFails() external liquidityAdded {
         uint256 exactInput = 100e18;
         uint256 amountOutMin = 190e18;
@@ -587,16 +575,7 @@ contract MomoRouterTest is Test {
         vm.startPrank(user2);
         token0.approve(address(router), exactInput);
         vm.expectRevert(MomoRouter.MomoRouter__SlippageCheckFail.selector);
-        router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token0),
-            address(token1),
-            user2,
-            deadline
-        );
-
-      
+        router.swapExactTokensForTokens(exactInput, amountOutMin, address(token0), address(token1), user2, deadline);
 
         vm.stopPrank();
     }
@@ -613,14 +592,7 @@ contract MomoRouterTest is Test {
 
         vm.expectRevert(MomoRouter.MomoRouter__DeadlineCrossed.selector);
         vm.warp(block.timestamp + 20); // move time forward to cross the deadline
-        router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token0),
-            address(token1),
-            user2,
-            deadline
-        );
+        router.swapExactTokensForTokens(exactInput, amountOutMin, address(token0), address(token1), user2, deadline);
 
         vm.stopPrank();
     }
@@ -636,14 +608,7 @@ contract MomoRouterTest is Test {
         token2.approve(address(router), exactInput);
 
         vm.expectRevert(MomoRouter.MomoRouter__NoLiquidityPair.selector);
-        router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token2),
-            address(token3),
-            user2,
-            deadline
-        );
+        router.swapExactTokensForTokens(exactInput, amountOutMin, address(token2), address(token3), user2, deadline);
 
         vm.stopPrank();
     }
@@ -660,22 +625,15 @@ contract MomoRouterTest is Test {
         uint256 expectedAmountOut = router.calculateOutput(exactInput, pair, address(token1), address(token0));
 
         uint256 amountOut = router.swapExactTokensForTokens(
-            exactInput,
-            amountOutMin,
-            address(token1),
-            address(token0),
-            user2,
-            deadline
+            exactInput, amountOutMin, address(token1), address(token0), user2, deadline
         );
 
         // Check that the output amount is greater than or equal to the minimum specified
         assertGe(amountOut, amountOutMin, "Output amount is less than the minimum specified");
-       
+
         assertEq(amountOut, expectedAmountOut, "Output amount does not match expected amount");
 
         vm.stopPrank();
     }
-
-
 }
 
