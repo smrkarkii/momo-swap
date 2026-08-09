@@ -22,53 +22,25 @@ contract MomoRouter {
     error MomoRouter_NoLiquidityOwned();
     error MomoRouter_InsufficientLiquidity();
 
+    //events
+
     function addLiquidity(
         address token0,
         address token1,
         uint256 amount0,
         uint256 amount1,
-        uint256 minAmount0,
+        uint256 minAmount0, //minimum
         uint256 minAmount1,
         uint256 deadline
     ) external returns (uint256 amountA, uint256 amountB, uint256 liquidity) {
-        //add slippage protection
-        (uint256 minAmountA, uint256 minAmountB) = token0 < token1 ? (minAmount0, minAmount1) : (minAmount1, minAmount0);
-        (amountA, amountB) = token0 < token1 ? (amount0, amount1) : (amount1, amount0);
-        (address tokenA, address tokenB) = token0 < token1 ? (token0, token1) : (token1, token0);
-        MomoFactory factory = MomoFactory(FACTORY);
-        address pairContractAddress = factory.getPair(tokenA, tokenB);
-        if (pairContractAddress == address(0)) {
-            // create the pair if not exists
-            pairContractAddress = factory.createPair(tokenA, tokenB);
-        }
-
+        address tokenA;
+        address tokenB;
+        address pairContractAddress;
+        (amountA, amountB, tokenA, tokenB, pairContractAddress) =
+            _addLiquidity(token0, token1, amount0, amount1, minAmount0, minAmount1, deadline);
         MomoPair pairContract = MomoPair(pairContractAddress);
-
-        //check the ratios of the tokens
-        (uint112 reserve0, uint112 reserve1,) = pairContract.getReserves();
-
-        if (reserve0 != 0 && reserve1 != 0) {
-            uint256 optimalAmountB = (amountA * uint256(reserve1)) / uint256(reserve0);
-
-            if (optimalAmountB <= amountB) {
-                amountB = optimalAmountB;
-            } else {
-                uint256 optimalAmountA = amountB * uint256(reserve0) / uint256(reserve1);
-
-                amountA = optimalAmountA;
-            }
-        }
-
-        if (minAmountA > amountA || minAmountB > amountB) {
-            revert MomoRouter__MinimumAmountMatchFail();
-        }
-
-        if (deadline < block.timestamp) {
-            revert MomoRouter__DeadlineCrossed();
-        }
         IERC20(tokenA).safeTransferFrom(msg.sender, address(pairContract), amountA);
         IERC20(tokenB).safeTransferFrom(msg.sender, address(pairContract), amountB);
-
         liquidity = pairContract.mint(msg.sender);
     }
 
@@ -106,5 +78,104 @@ contract MomoRouter {
         if (amount0 < amountAMin || amount1 < amountBMin) {
             revert MomoRouter__MinimumAmountMatchFail();
         }
+    }
+
+    function swapExactTokensForTokens(
+        uint256 exactInput,
+        uint256 amountOutMin,
+        address token0,
+        address token1,
+        address to,
+        uint256 deadline
+    ) external returns (uint256 amountOut) {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(token0, token1);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+
+        amountOut = _calculateOutput(exactInput, pairContract, token0, token1);
+
+        if (amountOut < amountOutMin) {
+            revert MomoRouter__MinimumAmountMatchFail();
+        }
+
+        IERC20(token0).safeTransferFrom(msg.sender, address(pairContract), exactInput);
+        if (token0 < token1) {
+            pairContract.swap(0, amountOut, to);
+        } else {
+            pairContract.swap(amountOut, 0, to);
+        }
+    }
+
+    function quote(uint256 amount, uint112 reserveA, uint112 reserveB) public pure returns (uint256) {
+        return amount * uint256(reserveB) / uint256(reserveA);
+    }
+
+    function _addLiquidity(
+        address token0,
+        address token1,
+        uint256 amount0,
+        uint256 amount1,
+        uint256 minAmount0, //minimum
+        uint256 minAmount1,
+        uint256 deadline
+    ) internal returns (uint256 amountA, uint256 amountB, address tokenA, address tokenB, address pairContractAddress) {
+        //add slippage protection
+        (minAmount0, minAmount1) = token0 < token1 ? (minAmount0, minAmount1) : (minAmount1, minAmount0);
+
+        (amountA, amountB) = token0 < token1 ? (amount0, amount1) : (amount1, amount0);
+        (tokenA, tokenB) = token0 < token1 ? (token0, token1) : (token1, token0);
+        pairContractAddress = MomoFactory(FACTORY).getPair(tokenA, tokenB);
+
+        if (pairContractAddress == address(0)) {
+            pairContractAddress = MomoFactory(FACTORY).createPair(tokenA, tokenB);
+        }
+
+        MomoPair pairContract = MomoPair(pairContractAddress);
+
+        //check the ratios of the tokens
+        (uint112 reserve0, uint112 reserve1,) = pairContract.getReserves();
+
+        if (reserve0 != 0 && reserve1 != 0) {
+            uint256 optimalAmountB = quote(amountA, reserve0, reserve1);
+
+            if (optimalAmountB <= amountB) {
+                amountB = optimalAmountB;
+            } else {
+                uint256 optimalAmountA = quote(amountB, reserve1, reserve0);
+                amountA = optimalAmountA;
+            }
+        }
+
+        if (minAmount0 > amountA || minAmount1 > amountB) {
+            revert MomoRouter__MinimumAmountMatchFail();
+        }
+
+        if (deadline < block.timestamp) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        if (token0 > token1) {
+            (amountA, amountB) = (amountB, amountA);
+            (tokenA, tokenB) = (tokenB, tokenA);
+        }
+    }
+
+    function _calculateOutput(uint256 input, MomoPair pairContract, address inputToken, address outputToken)
+        internal
+        view
+        returns (uint256 amountOut)
+    {
+        (uint112 reserveIn, uint112 reserveOut,) = pairContract.getReserves();
+
+        if (inputToken > outputToken) {
+            (reserveIn, reserveOut) = (reserveOut, reserveIn);
+        }
+        amountOut = (input * 997 * reserveOut) / ((reserveIn * 1000) + (input * 997));
     }
 }

@@ -6,9 +6,11 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
 import "./MomoFactory.sol";
 
-contract MomoPair is ERC20 {
+contract MomoPair is ERC20, ReentrancyGuard {
     using Math for uint256;
     using SafeERC20 for IERC20;
 
@@ -16,7 +18,7 @@ contract MomoPair is ERC20 {
     IERC20 public token1;
 
     address public immutable FACTORY;
-    uint256 private constant MINIMUM_LIQUIDITY = 1000;
+    uint256 public constant MINIMUM_LIQUIDITY = 1000;
     uint256 private constant FEE_DENOMINATOR = 1000;
     uint256 private constant SWAP_FEE = 3; // 0.3%
     uint256 private constant PROTOCOL_FEE_FACTOR = 5; // 1/6 of swap fees
@@ -28,6 +30,8 @@ contract MomoPair is ERC20 {
 
     uint256 public accumulatedPrice0;
     uint256 public accumulatedPrice1;
+
+    address private constant BURN_ADDRESS = 0x000000000000000000000000000000000000dEaD;
 
     constructor() ERC20("MomoLP", "MMLP") {
         FACTORY = msg.sender;
@@ -77,19 +81,22 @@ contract MomoPair is ERC20 {
     /// @param to The address of the liquidity provider to mint the liquidity tokens
     /// @return lpAmount liquidity Amount of LP tokens minted.
 
-    function mint(address to) external returns (uint256 lpAmount) {
+    function mint(address to) external nonReentrant returns (uint256 lpAmount) {
         uint256 balance0 = token0.balanceOf(address(this));
         uint256 balance1 = token1.balanceOf(address(this));
 
         uint256 amount0 = balance0 - reserve0;
         uint256 amount1 = balance1 - reserve1;
+
+        //adding liquidity doesn't accumulate fee but we are checking if fees have accumulated since the last time i accounted
         bool feeOn = _mintFee();
+        //lpSupply can change after mintFee is called because the fee can mint liquidity to the feeTo address
         uint256 lpSupply = totalSupply();
 
         // if this is the first mint
         if (lpSupply == 0) {
             lpAmount = Math.sqrt(amount0 * amount1) - MINIMUM_LIQUIDITY;
-            _mint(address(0), MINIMUM_LIQUIDITY);
+            _mint(BURN_ADDRESS, MINIMUM_LIQUIDITY);
         } else {
             lpAmount = Math.min(((amount0 * lpSupply) / reserve0), ((amount1 * lpSupply) / reserve1));
         }
@@ -137,8 +144,8 @@ contract MomoPair is ERC20 {
         if (feeOn) {
             kLast = uint256(reserve0) * uint256(reserve1);
         }
-        return (token0Redeem, token1Redeem);
         emit Burn(to, lpAmount, token0Redeem, token1Redeem);
+        return (token0Redeem, token1Redeem);
     }
 
     /// @notice Swaps one token for the other.
@@ -230,6 +237,7 @@ contract MomoPair is ERC20 {
                 }
             }
         } else if (_kLast != 0) {
+            // feeOn is false and kLast is not zero, reset kLast to zero becuase the fee is off
             kLast = 0;
         }
 
