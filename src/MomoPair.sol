@@ -153,6 +153,7 @@ contract MomoPair is ERC20, ReentrancyGuard {
     /// @param amount0Out Amount of token0 to send.
     /// @param amount1Out Amount of token1 to send.
     /// @param to Recipient of the output tokens.
+    /// Invariant check: (balance0 * balance1) >= (reserve0 * reserve1)
     function swap(uint256 amount0Out, uint256 amount1Out, address to) external {
         // ---------- Checks ----------
         if (amount0Out == 0 && amount1Out == 0) {
@@ -173,8 +174,8 @@ contract MomoPair is ERC20, ReentrancyGuard {
         uint256 balance0 = token0.balanceOf(address(this));
         uint256 balance1 = token1.balanceOf(address(this));
 
-        uint256 amount0In = balance0 > reserve0 - amount0Out ? balance0 - (reserve0 - amount0Out) : 0;
-        uint256 amount1In = balance1 > reserve1 - amount1Out ? balance1 - (reserve1 - amount1Out) : 0;
+        uint256 amount0In = balance0 > reserve0 ? balance0 - reserve0 : 0;
+        uint256 amount1In = balance1 > reserve1 ? balance1 - reserve1 : 0;
 
         if (amount0In == 0 && amount1In == 0) {
             revert MomoPair__ZeroSwapAmount();
