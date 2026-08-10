@@ -51,7 +51,7 @@ contract MomoRouter {
         uint256 amountAMin,
         uint256 amountBMin,
         uint256 deadline
-    ) external {
+    ) external returns (uint256, uint256) {
         if (deadline < block.timestamp) {
             revert MomoRouter__DeadlineCrossed();
         }
@@ -78,6 +78,7 @@ contract MomoRouter {
         if (amount0 < amountAMin || amount1 < amountBMin) {
             revert MomoRouter__SlippageCheckFail();
         }
+        return (amount0, amount1);
     }
 
     function swapExactTokensForTokens(
