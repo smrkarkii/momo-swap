@@ -114,6 +114,39 @@ contract MomoRouter {
         }
     }
 
+    function swapTokensForExactTokens(
+        uint256 exactOutput,
+        uint256 amountInMax,
+        address token0,
+        address token1,
+        address to,
+        uint256 deadline
+    ) external returns (uint256 amountIn) {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(token0, token1);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+
+        amountIn = calculateInput(exactOutput, pairContract, token0, token1);
+
+        if (amountIn > amountInMax) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+
+        IERC20(token0).safeTransferFrom(msg.sender, address(pairContract), amountIn);
+        if (token0 < token1) {
+            pairContract.swap(0, exactOutput, to);
+        } else {
+            pairContract.swap(exactOutput, 0, to);
+        }
+    }
+
     function quote(uint256 amount, uint112 reserveA, uint112 reserveB) public pure returns (uint256) {
         return amount * uint256(reserveB) / uint256(reserveA);
     }
@@ -178,5 +211,26 @@ contract MomoRouter {
             (reserveIn, reserveOut) = (reserveOut, reserveIn);
         }
         amountOut = (input * 997 * reserveOut) / ((reserveIn * 1000) + (input * 997));
+    }
+
+    function calculateInput(uint256 output, MomoPair pairContract, address inputToken, address outputToken)
+        public
+        view
+        returns (uint256 amountIn)
+    {
+        (uint112 reserveIn, uint112 reserveOut,) = pairContract.getReserves();
+
+        if (inputToken > outputToken) {
+            (reserveIn, reserveOut) = (reserveOut, reserveIn);
+        }
+        uint256 numerator = uint256(reserveIn) * output * 1000;
+        uint256 denominator = (uint256(reserveOut) - output) * 997;
+
+        amountIn = numerator / denominator;
+
+        // Round up
+        if (numerator % denominator != 0) {
+            amountIn += 1;
+        }
     }
 }
