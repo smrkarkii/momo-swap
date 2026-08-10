@@ -203,15 +203,22 @@ contract MomoPair is ERC20, ReentrancyGuard {
         // Uniswap uses UQ112x112 fixed-point encoding.
         // accumulatedPrice0 += (block.timestamp - blocktimestampLast) * (reserve1 / reserve0);
         // accumulatedPrice1 += (block.timestamp - blocktimestampLast) * (reserve0 / reserve1);
-
+        uint32 blockTimeStamp = uint32(block.timestamp);
+        uint32 timeElapsed = blockTimeStamp - blocktimestampLast;
         if (balance0 > type(uint112).max || balance1 > type(uint112).max) {
             revert MomoPair__Overflow();
         }
 
+        if (timeElapsed > 0 && reserve0 != 0 && reserve1 != 0) {
+            accumulatedPrice0 += ((uint256(reserve1) << 112) / uint256(reserve0)) * timeElapsed;
+
+            accumulatedPrice1 += ((uint256(reserve0) << 112) / uint256(reserve1)) * timeElapsed;
+        }
+
         reserve0 = uint112(balance0);
         reserve1 = uint112(balance1);
+        blocktimestampLast = blockTimeStamp;
 
-        blocktimestampLast = uint32(block.timestamp);
         emit Sync(reserve0, reserve1);
     }
 
@@ -270,3 +277,4 @@ contract MomoPair is ERC20, ReentrancyGuard {
         return (reserve0, reserve1, blocktimestampLast);
     }
 }
+
