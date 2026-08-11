@@ -98,7 +98,7 @@ contract MomoPairTest is Test {
         (uint112 reserve0, uint112 reserve1,) = pair.getReserves();
         //call swap
         uint256 calculatedAmount1Out = router.calculateOutput(exactInput0, pair, address(token0), address(token1));
-        pair.swap(0, calculatedAmount1Out, user2);
+        pair.swap(0, calculatedAmount1Out, "", user2);
 
         vm.stopPrank();
 
@@ -250,7 +250,7 @@ contract MomoPairTest is Test {
         (uint112 reserve0, uint112 reserve1,) = pair.getReserves();
         //call swap
         uint256 calculatedAmount1Out = router.calculateOutput(exactInput0, pair, address(token0), address(token1));
-        pair.swap(0, calculatedAmount1Out, user2);
+        pair.swap(0, calculatedAmount1Out, "", user2);
 
         vm.stopPrank();
 
@@ -278,7 +278,7 @@ contract MomoPairTest is Test {
         (uint112 reserve0, uint112 reserve1,) = pair.getReserves();
         //call swap
         uint256 calculatedAmount0Out = router.calculateOutput(exactInput1, pair, address(token1), address(token0));
-        pair.swap(calculatedAmount0Out, 0, user2);
+        pair.swap(calculatedAmount0Out, 0, "", user2);
 
         vm.stopPrank();
         uint256 user2Token0BalanceAfter = token0.balanceOf(user2);
@@ -300,7 +300,7 @@ contract MomoPairTest is Test {
 
         vm.expectRevert(MomoPair.MomoPair__InsufficientLiquidity.selector);
 
-        pair.swap(0, amount1Out, user2);
+        pair.swap(0, amount1Out, "", user2);
     }
 
     //test the invariant check i.e. (balance0 * balance1) >= (reserve0 * reserve1)
@@ -316,7 +316,7 @@ contract MomoPairTest is Test {
         uint256 calculatedAmount1Out = router.calculateOutput(exactInput0, pair, address(token0), address(token1));
         uint256 amount1OutToViolateInvariant = calculatedAmount1Out + 1; // Increase by 1 to violate the invariant
         vm.expectRevert(MomoPair.MomoPair__InvariantFail.selector);
-        pair.swap(0, amount1OutToViolateInvariant, user2);
+        pair.swap(0, amount1OutToViolateInvariant, "", user2);
 
         vm.stopPrank();
     }
