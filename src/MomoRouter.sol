@@ -7,13 +7,23 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import "./MomoFactory.sol";
 import "./MomoPair.sol";
 
+interface IWETH {
+    function deposit() external payable;
+    function withdraw(uint256 amount) external;
+}
+
 contract MomoRouter {
     using SafeERC20 for IERC20;
-
     address public immutable FACTORY;
+    address public immutable WETH;
 
-    constructor(address _factory) {
+        uint256 private constant FEE_DENOMINATOR = 1000;
+    uint256 private constant SWAP_FEE = 3; // 0.3%
+    uint256 private constant PROTOCOL_FEE_FACTOR = 5; // 1/6 of swap fees
+
+    constructor(address _factory, address _weth) {
         FACTORY = _factory;
+        WETH = _weth;
     }
 
     error MomoRouter__SlippageCheckFail();
@@ -21,6 +31,9 @@ contract MomoRouter {
     error MomoRouter__NoLiquidityPair();
     error MomoRouter_NoLiquidityOwned();
     error MomoRouter_InsufficientLiquidity();
+    error MomoRouter__InvalidETHSender();
+    error MomoRouter__ETHTransferFailed();
+    error MomoRouter__InsufficientETH();
 
     //events
 
@@ -147,6 +160,152 @@ contract MomoRouter {
         }
     }
 
+    function swapExactEthForTokens(uint256 amountOutMin, address tokenOut, address to, uint256 deadline)
+        external
+        payable
+        returns (uint256 amountOut)
+    {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(WETH, tokenOut);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+        amountOut = calculateOutput(msg.value, pairContract, WETH, tokenOut);
+
+        if (amountOut < amountOutMin) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+        IWETH(WETH).deposit{value: msg.value}();
+        IERC20(WETH).safeTransfer(address(pairContract), msg.value);
+
+        if (WETH < tokenOut) {
+            pairContract.swap(0, amountOut, to);
+        } else {
+            pairContract.swap(amountOut, 0, to);
+        }
+    }
+
+    function swapEthForExactTokens(uint256 exactOutput, address tokenOut, address to, uint256 deadline)
+        external
+        payable
+        returns (uint256 amountIn)
+    {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(WETH, tokenOut);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+        amountIn = calculateInput(exactOutput, pairContract, WETH, tokenOut);
+
+        if (amountIn > msg.value) {
+    revert MomoRouter__InsufficientETH();
+}
+
+        IWETH(WETH).deposit{value: amountIn}();
+        IERC20(WETH).safeTransfer(address(pairContract), amountIn);
+
+        if (WETH < tokenOut) {
+            pairContract.swap(0, exactOutput, to);
+        } else {
+            pairContract.swap(exactOutput, 0, to);
+        }
+
+        //refund excess ETH
+        if (msg.value > amountIn) {
+            (bool success,) = payable(msg.sender).call{value: msg.value - amountIn}("");
+            if (!success) {
+                revert MomoRouter__ETHTransferFailed();
+            }
+        }
+    }
+
+    function swapExactTokensForEth(
+        uint256 exactInput,
+        uint256 amountOutMin,
+        address tokenIn,
+        address to,
+        uint256 deadline
+    ) external returns (uint256 amountOut) {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(tokenIn, WETH);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+
+        amountOut = calculateOutput(exactInput, pairContract, tokenIn, WETH);
+
+        if (amountOut < amountOutMin) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+
+        IERC20(tokenIn).safeTransferFrom(msg.sender, address(pairContract), exactInput);
+        if (tokenIn < WETH) {
+            pairContract.swap(0, amountOut, address(this));
+        } else {
+            pairContract.swap(amountOut, 0, address(this));
+        }
+
+        IWETH(WETH).withdraw(amountOut);
+        (bool success,) = payable(to).call{value: amountOut}("");
+
+        if (!success) {
+            revert MomoRouter__ETHTransferFailed();
+        }
+    }
+
+    function swapTokensForExactEth(
+        uint256 exactOutput,
+        uint256 amountInMax,
+        address tokenIn,
+        address to,
+        uint256 deadline
+    ) external returns (uint256 amountIn) {
+        if (block.timestamp > deadline) {
+            revert MomoRouter__DeadlineCrossed();
+        }
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairContractAddress = factory.getPair(tokenIn, WETH);
+
+        if (pairContractAddress == address(0)) {
+            revert MomoRouter__NoLiquidityPair();
+        }
+        MomoPair pairContract = MomoPair(pairContractAddress);
+
+        amountIn = calculateInput(exactOutput, pairContract, tokenIn, WETH);
+
+        if (amountIn > amountInMax) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+
+        IERC20(tokenIn).safeTransferFrom(msg.sender, address(pairContract), amountIn);
+        if (tokenIn < WETH) {
+            pairContract.swap(0, exactOutput, address(this));
+        } else {
+            pairContract.swap(exactOutput, 0, address(this));
+        }
+        IWETH(WETH).withdraw(exactOutput);
+        (bool success,) = payable(to).call{value: exactOutput}("");
+
+        if (!success) {
+            revert MomoRouter__ETHTransferFailed();
+        }
+    }
+
     function quote(uint256 amount, uint112 reserveA, uint112 reserveB) public pure returns (uint256) {
         return amount * uint256(reserveB) / uint256(reserveA);
     }
@@ -210,7 +369,7 @@ contract MomoRouter {
         if (inputToken > outputToken) {
             (reserveIn, reserveOut) = (reserveOut, reserveIn);
         }
-        amountOut = (input * 997 * reserveOut) / ((reserveIn * 1000) + (input * 997));
+        amountOut = (input * (FEE_DENOMINATOR - SWAP_FEE) * reserveOut) / ((reserveIn * FEE_DENOMINATOR) + (input * (FEE_DENOMINATOR - SWAP_FEE)));
     }
 
     function calculateInput(uint256 output, MomoPair pairContract, address inputToken, address outputToken)
@@ -223,14 +382,20 @@ contract MomoRouter {
         if (inputToken > outputToken) {
             (reserveIn, reserveOut) = (reserveOut, reserveIn);
         }
-        uint256 numerator = uint256(reserveIn) * output * 1000;
-        uint256 denominator = (uint256(reserveOut) - output) * 997;
+        uint256 numerator = uint256(reserveIn) * output * FEE_DENOMINATOR;
+        uint256 denominator = (uint256(reserveOut) - output) * (FEE_DENOMINATOR - SWAP_FEE);
 
         amountIn = numerator / denominator;
 
         // Round up
         if (numerator % denominator != 0) {
             amountIn += 1;
+        }
+    }
+
+    receive() external payable {
+        if (msg.sender != WETH) {
+            revert MomoRouter__InvalidETHSender();
         }
     }
 }

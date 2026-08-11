@@ -35,7 +35,7 @@ contract MomoRouterTest is Test {
 
         address pairAdd = factory.createPair(address(token0), address(token1));
         pair = MomoPair(pairAdd);
-        router = new MomoRouter(address(factory));
+        router = new MomoRouter(address(factory), address(0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2));
     }
 
     modifier liquidityAdded() {
@@ -323,6 +323,7 @@ contract MomoRouterTest is Test {
             "User token1 balance did not decrease by the expected amount"
         );
     }
+
     function _assertUserBalancesAfterRemove(
         uint256 userToken0Before,
         uint256 userToken1Before,

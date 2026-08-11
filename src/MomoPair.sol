@@ -7,11 +7,9 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-
 import "./MomoFactory.sol";
 
 contract MomoPair is ERC20, ReentrancyGuard {
-    using Math for uint256;
     using SafeERC20 for IERC20;
 
     IERC20 public token0;
@@ -32,10 +30,6 @@ contract MomoPair is ERC20, ReentrancyGuard {
     uint256 public accumulatedPrice1;
 
     address private constant BURN_ADDRESS = 0x000000000000000000000000000000000000dEaD;
-
-    constructor() ERC20("MomoLP", "MMLP") {
-        FACTORY = msg.sender;
-    }
 
     // events
     event Mint(address indexed to, uint256 amount0, uint256 amount1, uint256 liquidity);
@@ -58,6 +52,10 @@ contract MomoPair is ERC20, ReentrancyGuard {
     error MomoPair__InvariantFail();
     error MomoPair__ZeroSwapAmount();
     error MomoPair__InsufficientLiquidity();
+
+    constructor() ERC20("MomoLP", "MMLP") {
+        FACTORY = msg.sender;
+    }
 
     /// @notice Initializes the pair with the two ERC20 tokens.
     /// @dev Can only be called once by the factory after deployment.
@@ -116,7 +114,7 @@ contract MomoPair is ERC20, ReentrancyGuard {
     /// @notice Burns LP tokens and returns the underlying assets.
     /// @dev Redeems the proportional share of token0 and token1 held by the pool.
     /// @param to Address receiving the redeemed tokens.
-    function burn(address to) external returns (uint256, uint256) {
+    function burn(address to) external nonReentrant returns (uint256, uint256) {
         // read the lp tokens held by the user
         uint256 lpAmount = balanceOf(address(this));
         if (lpAmount == 0) {
@@ -154,7 +152,7 @@ contract MomoPair is ERC20, ReentrancyGuard {
     /// @param amount1Out Amount of token1 to send.
     /// @param to Recipient of the output tokens.
     /// Invariant check: (balance0 * balance1) >= (reserve0 * reserve1)
-    function swap(uint256 amount0Out, uint256 amount1Out, address to) external {
+    function swap(uint256 amount0Out, uint256 amount1Out, address to) external nonReentrant {
         // ---------- Checks ----------
         if (amount0Out == 0 && amount1Out == 0) {
             revert MomoPair__ZeroSwapAmount();
@@ -259,7 +257,7 @@ contract MomoPair is ERC20, ReentrancyGuard {
     }
 
     /// @notice Transfers excess tokens to the recipient.
-    /// @dev Sends tokens held above the recorded reserves without updating reserves.
+    /// @dev Match balances to reserves
     /// @param to Address receiving the excess tokens.
     function skim(address to) external {
         uint256 balance0 = token0.balanceOf(address(this));
