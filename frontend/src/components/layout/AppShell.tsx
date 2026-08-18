@@ -4,7 +4,7 @@ import { ConnectButton } from '../wallet/ConnectButton';
 
 const navItems = [
   { to: '/liquidity', label: 'Liquidity', icon: Droplets },
-  { to: '/tokens', label: 'Test tokens', icon: FlaskConical },
+  { to: '/tokens', label: 'Supported tokens', icon: FlaskConical },
   { to: '/swap', label: 'Swap', icon: ArrowRightLeft },
 ];
 

@@ -27,7 +27,7 @@ if [[ ! -f "$DEPLOYMENT_FILE" ]]; then
   exit 1
 fi
 
-node "$ROOT/scripts/sync-frontend-env.mjs" "$DEPLOYMENT_FILE"
+RPC_URL="$RPC_URL" node "$ROOT/scripts/sync-frontend-env.mjs" "$DEPLOYMENT_FILE"
 
 echo ""
 echo "Done. Start the frontend from Windows or WSL:"

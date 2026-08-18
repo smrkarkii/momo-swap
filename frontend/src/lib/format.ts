@@ -80,5 +80,5 @@ export function formatExchangeRate(
   const outFloat = Number(formatUnits(amountOut, outputDecimals));
   if (inFloat === 0) return '—';
   const rate = outFloat / inFloat;
-  return `1 ${inputSymbol} = ${rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${outputSymbol}`;
+  return `1 ${inputSymbol} <-> ${rate.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${outputSymbol}`;
 }

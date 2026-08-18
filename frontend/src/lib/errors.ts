@@ -6,6 +6,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   MomoRouter__NoLiquidityPair: 'No liquidity pool exists for this pair',
   MomoRouter_InsufficientLiquidity: 'Insufficient LP token balance',
   MomoRouter_NoLiquidityOwned: 'No liquidity owned',
+  MomoRouter__InsufficientETH: 'Insufficient ETH sent for this swap',
+  MomoRouter__ETHTransferFailed: 'ETH transfer failed. Use a wallet that can receive ETH.',
+  MomoRouter__InvalidETHSender: 'Only the configured WETH contract can send ETH to the Router',
 };
 
 export function parseTransactionError(error: unknown): string {

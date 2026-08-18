@@ -1,4 +1,4 @@
-import { useReadContract } from 'wagmi';
+import { useBalance, useReadContract } from 'wagmi';
 import { type Address } from 'viem';
 import { erc20Abi } from '../contracts/abi/erc20';
 
@@ -15,6 +15,15 @@ export function useTokenBalance(
   });
 
   return { balance: data, isLoading, refetch };
+}
+
+/** Native ETH balance. ERC-20 balance and allowance reads deliberately remain separate. */
+export function useNativeBalance(account: Address | undefined) {
+  const { data, isLoading, refetch } = useBalance({
+    address: account,
+    query: { enabled: !!account },
+  });
+  return { balance: data?.value, isLoading, refetch };
 }
 
 export function useTokenAllowance(

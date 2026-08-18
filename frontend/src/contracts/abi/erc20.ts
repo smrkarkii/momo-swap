@@ -1,6 +1,13 @@
 export const erc20Abi = [
   {
     type: 'function',
+    name: 'deposit',
+    stateMutability: 'payable',
+    inputs: [],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'name',
     stateMutability: 'view',
     inputs: [],

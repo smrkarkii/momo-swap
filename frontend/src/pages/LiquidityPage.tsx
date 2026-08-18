@@ -1,13 +1,14 @@
 import { ArrowDown, Check, Droplets, ExternalLink, Info, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChainId, useConnection, useReadContract } from 'wagmi';
-import { chainContracts, contractsConfigured, type TokenConfig } from '../config/contracts';
+import { chainContracts, contractsConfigured, resolveAssetAddress, swapAssets, type TokenConfig } from '../config/contracts';
 import { momoChain } from '../config/chains';
 import { momoPairAbi } from '../contracts/abi/MomoPair';
 import { useAddLiquidity } from '../hooks/useAddLiquidity';
 import { usePair } from '../hooks/usePair';
 import { getDirectedReserves, usePoolReserves } from '../hooks/usePoolReserves';
-import { useTokenBalance } from '../hooks/useTokenBalance';
+import { useNativeBalance, useTokenBalance } from '../hooks/useTokenBalance';
+import { useRouterWeth } from '../hooks/useRouterWeth';
 import { applySlippage, formatExchangeRate, formatTokenAmount, parseTokenAmount } from '../lib/format';
 import { TxStatus } from '../components/layout/TxStatus';
 
@@ -127,21 +128,33 @@ function StepStatus({ label, status, hash }: { label: string; status: string; ha
 export function LiquidityPage() {
   const { address, isConnected } = useConnection();
   const chainId = useChainId();
-  const tokens = chainContracts.tokens;
+  const { weth } = useRouterWeth();
+  const tokens = useMemo(() => swapAssets(weth), [weth]);
   const [tokenA, setTokenA] = useState<TokenConfig | undefined>(tokens[0]);
   const [tokenB, setTokenB] = useState<TokenConfig | undefined>(tokens[1]);
   const [valueA, setValueA] = useState('');
   const [valueB, setValueB] = useState('');
   const [slippage, setSlippage] = useState((DEFAULT_SLIPPAGE_BPS / 100).toString());
 
+  useEffect(() => {
+    if (!tokens.length) return;
+    if (!tokenA || !tokens.some((token) => token.address.toLowerCase() === tokenA.address.toLowerCase())) setTokenA(tokens[0]);
+    if (!tokenB || !tokens.some((token) => token.address.toLowerCase() === tokenB.address.toLowerCase())) setTokenB(tokens[1] ?? tokens[0]);
+  }, [tokenA, tokenB, tokens]);
+
   const wrongNetwork = isConnected && chainId !== chainContracts.chainId;
   const amountA = parseTokenAmount(valueA, tokenA?.decimals ?? 18);
   const amountB = parseTokenAmount(valueB, tokenB?.decimals ?? 18);
-  const { balance: balanceA, refetch: refetchBalanceA } = useTokenBalance(tokenA?.address, address);
-  const { balance: balanceB, refetch: refetchBalanceB } = useTokenBalance(tokenB?.address, address);
-  const { pairAddress, pairExists, isLoading: isPairLoading, refetch: refetchPair } = usePair(tokenA?.address, tokenB?.address);
+  const resolvedTokenA = resolveAssetAddress(tokenA, weth);
+  const resolvedTokenB = resolveAssetAddress(tokenB, weth);
+  const { balance: erc20BalanceA, refetch: refetchBalanceA } = useTokenBalance(tokenA?.isNative ? undefined : tokenA?.address, address);
+  const { balance: erc20BalanceB, refetch: refetchBalanceB } = useTokenBalance(tokenB?.isNative ? undefined : tokenB?.address, address);
+  const { balance: nativeBalance, refetch: refetchNativeBalance } = useNativeBalance(address);
+  const balanceA = tokenA?.isNative ? nativeBalance : erc20BalanceA;
+  const balanceB = tokenB?.isNative ? nativeBalance : erc20BalanceB;
+  const { pairAddress, pairExists, isLoading: isPairLoading, refetch: refetchPair } = usePair(resolvedTokenA, resolvedTokenB);
   const { reserve0, reserve1, token0, token1, refetch: refetchReserves } = usePoolReserves(pairAddress);
-  const directed = getDirectedReserves(tokenA?.address, tokenB?.address, token0, token1, reserve0, reserve1);
+  const directed = getDirectedReserves(resolvedTokenA, resolvedTokenB, token0, token1, reserve0, reserve1);
   const { data: lpBalance, refetch: refetchLpBalance } = useReadContract({
     address: pairAddress,
     abi: momoPairAbi,
@@ -161,10 +174,11 @@ export function LiquidityPage() {
   const refreshAfterSuccess = useCallback(() => {
     void refetchBalanceA();
     void refetchBalanceB();
+    void refetchNativeBalance();
     void refetchPair();
     void refetchReserves();
     void refetchLpBalance();
-  }, [refetchBalanceA, refetchBalanceB, refetchLpBalance, refetchPair, refetchReserves]);
+  }, [refetchBalanceA, refetchBalanceB, refetchLpBalance, refetchNativeBalance, refetchPair, refetchReserves]);
   const liquidityState = useAddLiquidity(refreshAfterSuccess);
 
   useEffect(() => {
@@ -247,6 +261,10 @@ export function LiquidityPage() {
             <div className="ratio-callout"><Info size={15} /><span>This is a new pool. Your deposit establishes the initial price.</span></div>
           )}
 
+          {(tokenA.isNative || tokenB.isNative) && (
+            <p className="form-message">ETH is wrapped to WETH first, then supplied. If the pool accepts less ETH than entered, the remainder stays as WETH in your wallet.</p>
+          )}
+
           {sameToken && <p className="form-message form-message--error">Choose two different tokens.</p>}
           {insufficientBalanceA && <p className="form-message form-message--error">Insufficient {tokenA.symbol} balance.</p>}
           {insufficientBalanceB && <p className="form-message form-message--error">Insufficient {tokenB.symbol} balance.</p>}
@@ -259,7 +277,8 @@ export function LiquidityPage() {
             disabled={!canAdd}
             onClick={() => {
               if (amountA && amountB && minAmountA !== undefined && minAmountB !== undefined) {
-                void liquidityState.addLiquidity({ tokenA: tokenA.address, tokenB: tokenB.address, amountA, amountB, minAmountA, minAmountB });
+                if (!resolvedTokenA || !resolvedTokenB) return;
+                void liquidityState.addLiquidity({ tokenA: resolvedTokenA, tokenB: resolvedTokenB, amountA, amountB, minAmountA, minAmountB, wrapNativeA: !!tokenA.isNative, wrapNativeB: !!tokenB.isNative });
               }
             }}
           >
@@ -279,8 +298,10 @@ export function LiquidityPage() {
 
           <section className="panel transaction-panel">
             <h2>Transaction steps</h2>
-            <StepStatus label={`Approve ${tokenA.symbol}`} status={liquidityState.approvalAStatus} hash={liquidityState.approvalAHash} />
-            <StepStatus label={`Approve ${tokenB.symbol}`} status={liquidityState.approvalBStatus} hash={liquidityState.approvalBHash} />
+            {tokenA.isNative && <StepStatus label="Wrap ETH" status={liquidityState.wrapAStatus} hash={liquidityState.wrapAHash} />}
+            {tokenB.isNative && <StepStatus label="Wrap ETH" status={liquidityState.wrapBStatus} hash={liquidityState.wrapBHash} />}
+            <StepStatus label={`Approve ${tokenA.isNative ? 'WETH' : tokenA.symbol}`} status={liquidityState.approvalAStatus} hash={liquidityState.approvalAHash} />
+            <StepStatus label={`Approve ${tokenB.isNative ? 'WETH' : tokenB.symbol}`} status={liquidityState.approvalBStatus} hash={liquidityState.approvalBHash} />
             <StepStatus label="Add liquidity" status={liquidityState.liquidityStatus} hash={liquidityState.liquidityHash} />
             <TxStatus phase={liquidityState.phase} errorMessage={liquidityState.errorMessage} onDismiss={liquidityState.reset} />
           </section>

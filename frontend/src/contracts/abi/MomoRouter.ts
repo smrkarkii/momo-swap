@@ -8,6 +8,13 @@ export const momoRouterAbi = [
   },
   {
     type: 'function',
+    name: 'WETH',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
     name: 'addLiquidity',
     stateMutability: 'nonpayable',
     inputs: [
@@ -52,6 +59,34 @@ export const momoRouterAbi = [
       { name: 'deadline', type: 'uint256' },
     ],
     outputs: [{ name: 'amountIn', type: 'uint256' }],
+  },
+  {
+    type: 'function', name: 'swapExactEthForTokens', stateMutability: 'payable',
+    inputs: [
+      { name: 'amountOutMin', type: 'uint256' }, { name: 'tokenOut', type: 'address' },
+      { name: 'to', type: 'address' }, { name: 'deadline', type: 'uint256' },
+    ], outputs: [{ name: 'amountOut', type: 'uint256' }],
+  },
+  {
+    type: 'function', name: 'swapEthForExactTokens', stateMutability: 'payable',
+    inputs: [
+      { name: 'exactOutput', type: 'uint256' }, { name: 'tokenOut', type: 'address' },
+      { name: 'to', type: 'address' }, { name: 'deadline', type: 'uint256' },
+    ], outputs: [{ name: 'amountIn', type: 'uint256' }],
+  },
+  {
+    type: 'function', name: 'swapExactTokensForEth', stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'exactInput', type: 'uint256' }, { name: 'amountOutMin', type: 'uint256' },
+      { name: 'tokenIn', type: 'address' }, { name: 'to', type: 'address' }, { name: 'deadline', type: 'uint256' },
+    ], outputs: [{ name: 'amountOut', type: 'uint256' }],
+  },
+  {
+    type: 'function', name: 'swapTokensForExactEth', stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'exactOutput', type: 'uint256' }, { name: 'amountInMax', type: 'uint256' },
+      { name: 'tokenIn', type: 'address' }, { name: 'to', type: 'address' }, { name: 'deadline', type: 'uint256' },
+    ], outputs: [{ name: 'amountIn', type: 'uint256' }],
   },
   {
     type: 'function',
@@ -113,4 +148,7 @@ export const momoRouterAbi = [
     name: 'MomoRouter_NoLiquidityOwned',
     inputs: [],
   },
+  { type: 'error', name: 'MomoRouter__InvalidETHSender', inputs: [] },
+  { type: 'error', name: 'MomoRouter__ETHTransferFailed', inputs: [] },
+  { type: 'error', name: 'MomoRouter__InsufficientETH', inputs: [] },
 ] as const;

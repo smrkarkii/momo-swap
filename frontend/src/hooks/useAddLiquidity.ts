@@ -11,7 +11,7 @@ import { momoRouterAbi } from '../contracts/abi/MomoRouter';
 import { parseTransactionError, type TxPhase } from '../lib/errors';
 import { swapDeadline } from '../lib/format';
 
-export type LiquidityStep = 'idle' | 'approvalA' | 'approvalB' | 'liquidity';
+export type LiquidityStep = 'idle' | 'wrapA' | 'wrapB' | 'approvalA' | 'approvalB' | 'liquidity';
 
 type LiquidityParams = {
   tokenA: Address;
@@ -20,6 +20,8 @@ type LiquidityParams = {
   amountB: bigint;
   minAmountA: bigint;
   minAmountB: bigint;
+  wrapNativeA: boolean;
+  wrapNativeB: boolean;
 };
 
 type StepStatus = 'idle' | 'awaiting_wallet' | 'pending' | 'confirmed' | 'failed';
@@ -32,9 +34,13 @@ export function useAddLiquidity(onSuccess?: () => void) {
   const [phase, setPhase] = useState<TxPhase>('idle');
   const [approvalAStatus, setApprovalAStatus] = useState<StepStatus>('idle');
   const [approvalBStatus, setApprovalBStatus] = useState<StepStatus>('idle');
+  const [wrapAStatus, setWrapAStatus] = useState<StepStatus>('idle');
+  const [wrapBStatus, setWrapBStatus] = useState<StepStatus>('idle');
   const [liquidityStatus, setLiquidityStatus] = useState<StepStatus>('idle');
   const [approvalAHash, setApprovalAHash] = useState<`0x${string}` | undefined>();
   const [approvalBHash, setApprovalBHash] = useState<`0x${string}` | undefined>();
+  const [wrapAHash, setWrapAHash] = useState<`0x${string}` | undefined>();
+  const [wrapBHash, setWrapBHash] = useState<`0x${string}` | undefined>();
   const [liquidityHash, setLiquidityHash] = useState<`0x${string}` | undefined>();
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
 
@@ -43,9 +49,13 @@ export function useAddLiquidity(onSuccess?: () => void) {
     setPhase('idle');
     setApprovalAStatus('idle');
     setApprovalBStatus('idle');
+    setWrapAStatus('idle');
+    setWrapBStatus('idle');
     setLiquidityStatus('idle');
     setApprovalAHash(undefined);
     setApprovalBHash(undefined);
+    setWrapAHash(undefined);
+    setWrapBHash(undefined);
     setLiquidityHash(undefined);
     setErrorMessage(undefined);
   }, []);
@@ -59,6 +69,36 @@ export function useAddLiquidity(onSuccess?: () => void) {
 
     let currentStep: LiquidityStep = 'idle';
     try {
+      const wrapEth = async (
+        shouldWrap: boolean,
+        amount: bigint,
+        token: Address,
+        step: 'wrapA' | 'wrapB',
+        setStatus: (status: StepStatus) => void,
+        setHash: (hash: `0x${string}` | undefined) => void,
+      ) => {
+        if (!shouldWrap) return;
+        currentStep = step;
+        setStep(step);
+        setStatus('awaiting_wallet');
+        setPhase('awaiting_wallet');
+        const hash = await writeContractAsync({
+          address: token,
+          abi: erc20Abi,
+          functionName: 'deposit',
+          value: amount,
+        });
+        setHash(hash);
+        setStatus('pending');
+        setPhase('pending');
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status !== 'success') throw new Error('ETH wrapping transaction reverted');
+        setStatus('confirmed');
+      };
+
+      await wrapEth(params.wrapNativeA, params.amountA, params.tokenA, 'wrapA', setWrapAStatus, setWrapAHash);
+      await wrapEth(params.wrapNativeB, params.amountB, params.tokenB, 'wrapB', setWrapBStatus, setWrapBHash);
+
       const allowanceA = await publicClient.readContract({
         address: params.tokenA,
         abi: erc20Abi,
@@ -145,9 +185,12 @@ export function useAddLiquidity(onSuccess?: () => void) {
     } catch (error) {
       setPhase('failed');
       setErrorMessage(parseTransactionError(error));
-      if (currentStep === 'approvalA') setApprovalAStatus('failed');
-      if (currentStep === 'approvalB') setApprovalBStatus('failed');
-      if (currentStep === 'liquidity') setLiquidityStatus('failed');
+      const failedStep = currentStep as LiquidityStep;
+      if (failedStep === 'approvalA') setApprovalAStatus('failed');
+      if (failedStep === 'approvalB') setApprovalBStatus('failed');
+      if (failedStep === 'wrapA') setWrapAStatus('failed');
+      if (failedStep === 'wrapB') setWrapBStatus('failed');
+      if (failedStep === 'liquidity') setLiquidityStatus('failed');
     }
   }, [address, onSuccess, publicClient, reset, writeContractAsync]);
 
@@ -158,9 +201,13 @@ export function useAddLiquidity(onSuccess?: () => void) {
     phase,
     approvalAStatus,
     approvalBStatus,
+    wrapAStatus,
+    wrapBStatus,
     liquidityStatus,
     approvalAHash,
     approvalBHash,
+    wrapAHash,
+    wrapBHash,
     liquidityHash,
     errorMessage,
     isBusy: isWritePending || phase === 'preparing' || phase === 'awaiting_wallet' || phase === 'pending',
