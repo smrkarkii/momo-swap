@@ -8,10 +8,8 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./MomoFactory.sol";
+import "./interfaces/IFlashSwapReceiver.sol";
 
-interface IMomoCallback {
-    function momoCall(address sender, uint256 amount0, uint256 amount1, bytes calldata data) external;
-}
 contract MomoPair is ERC20, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -172,23 +170,21 @@ contract MomoPair is ERC20, ReentrancyGuard {
             token1.safeTransfer(to, amount1Out);
         }
 
-        if(data.length > 0) {
-            IMomoCallback(to).momoCall(msg.sender, amount0Out, amount1Out, data);
+        if (data.length > 0) {
+            IFlashSwapReceiver(to).flashSwapCall(msg.sender, address(token0), address(token1), amount0Out, amount1Out, data);
         }
 
         uint256 balance0 = token0.balanceOf(address(this));
         uint256 balance1 = token1.balanceOf(address(this));
 
-        uint amount0In = balance0 > reserve0 - amount0Out ? balance0 - (reserve0 - amount0Out) : 0;
-        uint amount1In = balance1 > reserve1 - amount1Out ? balance1 - (reserve1 - amount1Out) : 0;
+        uint256 amount0In = balance0 > reserve0 - amount0Out ? balance0 - (reserve0 - amount0Out) : 0;
+        uint256 amount1In = balance1 > reserve1 - amount1Out ? balance1 - (reserve1 - amount1Out) : 0;
 
         if (amount0In == 0 && amount1In == 0) {
             revert MomoPair__ZeroSwapAmount();
         }
         uint256 balance0Adjusted = balance0 * FEE_DENOMINATOR - SWAP_FEE * amount0In;
         uint256 balance1Adjusted = balance1 * FEE_DENOMINATOR - SWAP_FEE * amount1In;
-
-        
 
         if (
             balance1Adjusted * balance0Adjusted

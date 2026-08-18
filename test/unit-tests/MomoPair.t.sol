@@ -9,6 +9,7 @@ import "../../src/MomoFactory.sol";
 import "../../src/MomoPair.sol";
 import "../../test/unit-tests/mockerc20/MockErc20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {FlashSwapCallee} from "../../test/mocks/MockFlashSwapCallee.sol";
 
 contract MomoPairTest is Test {
     MomoRouter public router;
@@ -319,5 +320,77 @@ contract MomoPairTest is Test {
         pair.swap(0, amount1OutToViolateInvariant, "", user2);
 
         vm.stopPrank();
+    }
+    //FLASHSWAP TESTS
+
+    function testFlashSwap() external liquidityAdded {
+        uint256 amount0Out = 100e18;
+        uint256 amount1Out = 0;
+
+        FlashSwapCallee callee = new FlashSwapCallee(address(pair), address(token0), address(token1));
+
+        // Give callback contract enough tokens to repay
+        //the extra 1 covers the fee for the flash swap, ensuring that the pair receives more than it lent out.
+        MockERC20(address(token0)).mint(address(callee), 1e18);
+
+        uint256 balanceBefore = token0.balanceOf(address(pair));
+
+        pair.swap(amount0Out, amount1Out, abi.encode("flashswap"), address(callee));
+
+        uint256 balanceAfter = token0.balanceOf(address(pair));
+
+        assertEq(balanceAfter, balanceBefore + 1e18);
+    }
+
+    function testFlashSwapTokenNoFees() external liquidityAdded {
+        uint256 amount0Out = 100e18;
+        uint256 amount1Out = 0;
+
+        FlashSwapCallee callee = new FlashSwapCallee(address(pair), address(token0), address(token1));
+
+        
+        uint256 balanceBefore = token0.balanceOf(address(pair));
+        vm.expectRevert(MomoPair.MomoPair__InvariantFail.selector);
+        pair.swap(amount0Out, amount1Out, abi.encode("flashswap"), address(callee));
+
+        uint256 balanceAfter = token0.balanceOf(address(pair));
+
+        assertEq(balanceAfter, balanceBefore);
+    }
+
+    function testFlashSwapWithInsufficientRepayment() external liquidityAdded {
+        uint256 amount0Out = 100e18;
+        uint256 amount1Out = 0;
+
+        FlashSwapCallee callee = new FlashSwapCallee(address(pair), address(token0), address(token1));
+
+        // Give callback contract insufficient tokens to repay
+        // MockERC20(address(token0)).mint(address(callee), 50e18);
+
+        vm.expectRevert(MomoPair.MomoPair__InvariantFail.selector);
+        pair.swap(amount0Out, amount1Out, abi.encode("flashswap"), address(callee));
+    }
+
+    function testFlashSwapBothTokensOutput() external liquidityAdded {
+        uint256 amount0Out = 100e18;
+        uint256 amount1Out = 50e18;
+
+        FlashSwapCallee callee = new FlashSwapCallee(address(pair), address(token0), address(token1));
+
+        // Give callback contract enough tokens to repay
+        //the extra 1 covers the fee for the flash swap, ensuring that the pair receives more than it lent out.
+        MockERC20(address(token0)).mint(address(callee), 1e18);
+        MockERC20(address(token1)).mint(address(callee), 1e18);
+
+        uint256 balance0Before = token0.balanceOf(address(pair));
+        uint256 balance1Before = token1.balanceOf(address(pair));
+
+        pair.swap(amount0Out, amount1Out, abi.encode("flashswap"), address(callee));
+
+        uint256 balance0After = token0.balanceOf(address(pair));
+        uint256 balance1After = token1.balanceOf(address(pair));
+
+        assertEq(balance0After, balance0Before + 1e18);
+        assertEq(balance1After, balance1Before + 1e18);
     }
 }

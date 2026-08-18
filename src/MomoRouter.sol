@@ -17,7 +17,7 @@ contract MomoRouter {
     address public immutable FACTORY;
     address public immutable WETH;
 
-        uint256 private constant FEE_DENOMINATOR = 1000;
+    uint256 private constant FEE_DENOMINATOR = 1000;
     uint256 private constant SWAP_FEE = 3; // 0.3%
     uint256 private constant PROTOCOL_FEE_FACTOR = 5; // 1/6 of swap fees
 
@@ -123,7 +123,7 @@ contract MomoRouter {
         if (token0 < token1) {
             pairContract.swap(0, amountOut, "", to);
         } else {
-            pairContract.swap(amountOut, 0,"", to);
+            pairContract.swap(amountOut, 0, "", to);
         }
     }
 
@@ -208,8 +208,8 @@ contract MomoRouter {
         amountIn = calculateInput(exactOutput, pairContract, WETH, tokenOut);
 
         if (amountIn > msg.value) {
-    revert MomoRouter__InsufficientETH();
-}
+            revert MomoRouter__InsufficientETH();
+        }
 
         IWETH(WETH).deposit{value: amountIn}();
         IERC20(WETH).safeTransfer(address(pairContract), amountIn);
@@ -369,7 +369,8 @@ contract MomoRouter {
         if (inputToken > outputToken) {
             (reserveIn, reserveOut) = (reserveOut, reserveIn);
         }
-        amountOut = (input * (FEE_DENOMINATOR - SWAP_FEE) * reserveOut) / ((reserveIn * FEE_DENOMINATOR) + (input * (FEE_DENOMINATOR - SWAP_FEE)));
+        amountOut = (input * (FEE_DENOMINATOR - SWAP_FEE) * reserveOut)
+            / ((reserveIn * FEE_DENOMINATOR) + (input * (FEE_DENOMINATOR - SWAP_FEE)));
     }
 
     function calculateInput(uint256 output, MomoPair pairContract, address inputToken, address outputToken)
