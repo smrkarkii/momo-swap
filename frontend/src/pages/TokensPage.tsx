@@ -1,13 +1,13 @@
 import { ExternalLink, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useChainId, useConnection } from 'wagmi';
-import { chainContracts, contractsConfigured, swapAssets, type TokenConfig } from '../config/contracts';
+import { chainContracts, contractsConfigured, nativeAsset, swapAssets, type TokenConfig } from '../config/contracts';
 import { momoChain } from '../config/chains';
 import { useClaimToken, TEST_TOKEN_CLAIM } from '../hooks/useClaimToken';
 import { useNativeBalance, useTokenBalance } from '../hooks/useTokenBalance';
 import { useRouterWeth } from '../hooks/useRouterWeth';
 import { formatTokenAmount } from '../lib/format';
-import { TxStatus } from '../components/layout/TxStatus';
+import { useTransactionToast } from '../components/layout/useTransactionToast';
 
 function TokenCard({ token }: { token: TokenConfig }) {
   const { address, isConnected } = useConnection();
@@ -18,6 +18,7 @@ function TokenCard({ token }: { token: TokenConfig }) {
     void refetch();
   }, [refetch]);
   const claimState = useClaimToken(token, refresh);
+  useTransactionToast({ id: `claim-${token.address}`, operation: `Claim ${token.symbol}`, phase: claimState.phase, txHash: claimState.txHash, errorMessage: claimState.errorMessage });
   const canClaim = isConnected && !wrongNetwork && !claimState.isBusy;
   const iconLabel = token.icon || token.symbol.slice(0, 2).toUpperCase();
   const hasIconImage = token.icon?.startsWith('/') || token.icon?.startsWith('https://');
@@ -56,13 +57,6 @@ function TokenCard({ token }: { token: TokenConfig }) {
       </div>
       {!isConnected && <p className="card-hint">Connect your wallet to claim.</p>}
       {wrongNetwork && <p className="card-hint card-hint--error">Switch to {momoChain.name} to claim.</p>}
-      <TxStatus
-        phase={claimState.phase}
-        txHash={claimState.txHash}
-        errorMessage={claimState.errorMessage}
-        onDismiss={claimState.reset}
-        presentation="toast"
-      />
     </article>
   );
 }
@@ -73,7 +67,7 @@ function NativeTokenCard() {
   return (
     <article className="supported-token">
       <div className="supported-token-main">
-        <span className="supported-token-icon supported-token-icon--fallback" aria-hidden>ETH</span>
+        <img className="supported-token-icon" src={nativeAsset.icon} alt="" />
         <div><h2>Ether</h2><p>ETH <span>·</span> Native asset</p></div>
       </div>
       <div className="supported-token-meta"><span>18 decimals</span></div>

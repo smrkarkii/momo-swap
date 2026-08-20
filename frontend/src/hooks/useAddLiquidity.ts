@@ -69,88 +69,49 @@ export function useAddLiquidity(onSuccess?: () => void) {
 
     let currentStep: LiquidityStep = 'idle';
     try {
-      const wrapEth = async (
-        shouldWrap: boolean,
-        amount: bigint,
+      const approveToken = async (
         token: Address,
-        step: 'wrapA' | 'wrapB',
+        amount: bigint,
+        approval: 'approvalA' | 'approvalB',
         setStatus: (status: StepStatus) => void,
         setHash: (hash: `0x${string}` | undefined) => void,
       ) => {
-        if (!shouldWrap) return;
-        currentStep = step;
-        setStep(step);
+        const allowance = await publicClient.readContract({
+          address: token,
+          abi: erc20Abi,
+          functionName: 'allowance',
+          args: [address, chainContracts.router],
+        });
+        if (allowance >= amount) {
+          setStatus('confirmed');
+          return;
+        }
+        currentStep = approval;
+        setStep(approval);
         setStatus('awaiting_wallet');
         setPhase('awaiting_wallet');
         const hash = await writeContractAsync({
           address: token,
           abi: erc20Abi,
-          functionName: 'deposit',
-          value: amount,
+          functionName: 'approve',
+          args: [chainContracts.router, maxUint256],
         });
         setHash(hash);
         setStatus('pending');
         setPhase('pending');
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== 'success') throw new Error('ETH wrapping transaction reverted');
+        if (receipt.status !== 'success') throw new Error('Token approval transaction reverted');
         setStatus('confirmed');
       };
 
-      await wrapEth(params.wrapNativeA, params.amountA, params.tokenA, 'wrapA', setWrapAStatus, setWrapAHash);
-      await wrapEth(params.wrapNativeB, params.amountB, params.tokenB, 'wrapB', setWrapBStatus, setWrapBHash);
-
-      const allowanceA = await publicClient.readContract({
-        address: params.tokenA,
-        abi: erc20Abi,
-        functionName: 'allowance',
-        args: [address, chainContracts.router],
-      });
-
-      if (allowanceA < params.amountA) {
-        currentStep = 'approvalA';
-        setStep('approvalA');
-        setApprovalAStatus('awaiting_wallet');
-        setPhase('awaiting_wallet');
-        const hash = await writeContractAsync({
-          address: params.tokenA,
-          abi: erc20Abi,
-          functionName: 'approve',
-          args: [chainContracts.router, maxUint256],
-        });
-        setApprovalAHash(hash);
-        setApprovalAStatus('pending');
-        setPhase('pending');
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== 'success') throw new Error('Token A approval transaction reverted');
-        setApprovalAStatus('confirmed');
+      if (!params.wrapNativeA) {
+        await approveToken(params.tokenA, params.amountA, 'approvalA', setApprovalAStatus, setApprovalAHash);
       } else {
         setApprovalAStatus('confirmed');
       }
 
-      currentStep = 'approvalB';
-      const allowanceB = await publicClient.readContract({
-        address: params.tokenB,
-        abi: erc20Abi,
-        functionName: 'allowance',
-        args: [address, chainContracts.router],
-      });
-
-      if (allowanceB < params.amountB) {
-        setStep('approvalB');
-        setApprovalBStatus('awaiting_wallet');
-        setPhase('awaiting_wallet');
-        const hash = await writeContractAsync({
-          address: params.tokenB,
-          abi: erc20Abi,
-          functionName: 'approve',
-          args: [chainContracts.router, maxUint256],
-        });
-        setApprovalBHash(hash);
-        setApprovalBStatus('pending');
-        setPhase('pending');
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== 'success') throw new Error('Token B approval transaction reverted');
-        setApprovalBStatus('confirmed');
+      if (!params.wrapNativeB) {
+        await approveToken(params.tokenB, params.amountB, 'approvalB', setApprovalBStatus, setApprovalBHash);
       } else {
         setApprovalBStatus('confirmed');
       }
@@ -159,20 +120,28 @@ export function useAddLiquidity(onSuccess?: () => void) {
       currentStep = 'liquidity';
       setLiquidityStatus('awaiting_wallet');
       setPhase('awaiting_wallet');
-      const hash = await writeContractAsync({
-        address: chainContracts.router,
-        abi: momoRouterAbi,
-        functionName: 'addLiquidity',
-        args: [
-          params.tokenA,
-          params.tokenB,
-          params.amountA,
-          params.amountB,
-          params.minAmountA,
-          params.minAmountB,
-          swapDeadline(),
-        ],
-      });
+      const hash = params.wrapNativeA
+        ? await writeContractAsync({
+          address: chainContracts.router,
+          abi: momoRouterAbi,
+          functionName: 'addLiquidityETH',
+          args: [params.tokenB, params.amountB, params.minAmountB, params.minAmountA, address, swapDeadline()],
+          value: params.amountA,
+        })
+        : params.wrapNativeB
+          ? await writeContractAsync({
+            address: chainContracts.router,
+            abi: momoRouterAbi,
+            functionName: 'addLiquidityETH',
+            args: [params.tokenA, params.amountA, params.minAmountA, params.minAmountB, address, swapDeadline()],
+            value: params.amountB,
+          })
+          : await writeContractAsync({
+            address: chainContracts.router,
+            abi: momoRouterAbi,
+            functionName: 'addLiquidity',
+            args: [params.tokenA, params.tokenB, params.amountA, params.amountB, params.minAmountA, params.minAmountB, swapDeadline()],
+          });
       setLiquidityHash(hash);
       setLiquidityStatus('pending');
       setPhase('pending');

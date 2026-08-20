@@ -1,11 +1,13 @@
-import { Droplets, FlaskConical, ArrowRightLeft, ExternalLink } from 'lucide-react';
+import { Droplets, FlaskConical, ArrowRightLeft, CircleHelp, ExternalLink } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { ConnectButton } from '../wallet/ConnectButton';
+import momoLogo from '../../assets/momo.png';
 
 const navItems = [
   { to: '/liquidity', label: 'Liquidity', icon: Droplets },
   { to: '/tokens', label: 'Supported tokens', icon: FlaskConical },
   { to: '/swap', label: 'Swap', icon: ArrowRightLeft },
+  { to: '/help', label: 'Help', icon: CircleHelp },
 ];
 
 export function AppShell() {
@@ -14,8 +16,8 @@ export function AppShell() {
       <header className="header">
         <div className="header-inner">
           <div className="header-left">
-            <NavLink to="/liquidity" className="brand">
-              <span className="brand-mark"><Droplets size={16} /></span>
+            <NavLink to="/swap" className="brand">
+              <span className="brand-mark"><img src={momoLogo} alt="" /></span>
               <span>MomoSwap</span>
             </NavLink>
             <nav className="nav">

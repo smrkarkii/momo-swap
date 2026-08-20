@@ -19,7 +19,7 @@ contract CreatePoolAndAddLiquidity is Script {
         address testUser = vm.envOr("TEST_USER", deployer);
 
         MomoFactory factory = MomoFactory(vm.envAddress("FACTORY_ADDRESS"));
-        MomoRouter router = MomoRouter(vm.envAddress("ROUTER_ADDRESS"));
+        MomoRouter router = MomoRouter(payable(vm.envAddress("ROUTER_ADDRESS")));
         MockERC20 token0 = MockERC20(vm.envAddress("TOKEN0_ADDRESS"));
         MockERC20 token1 = MockERC20(vm.envAddress("TOKEN1_ADDRESS"));
 

@@ -1,16 +1,18 @@
-import { ArrowDown, ChevronDown, Settings2 } from 'lucide-react';
+import { ArrowDown, ChevronDown, CircleDot, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConnection, useChainId } from 'wagmi';
-import { chainContracts, contractsConfigured, pairedTokens, resolveAssetAddress, swapAssets } from '../../config/contracts';
+import { chainContracts, contractsConfigured, resolveAssetAddress, swapAssets } from '../../config/contracts';
 import type { TokenConfig } from '../../config/contracts';
 import { TokenSelector } from './TokenSelector';
-import { TxStatus } from '../layout/TxStatus';
+import { useTransactionToast } from '../layout/useTransactionToast';
 import { usePair } from '../../hooks/usePair';
 import { useNativeBalance, useTokenAllowance, useTokenBalance } from '../../hooks/useTokenBalance';
 import { useRouterWeth } from '../../hooks/useRouterWeth';
 import { usePoolReserves, getDirectedReserves } from '../../hooks/usePoolReserves';
 import { useQuote, type SwapMode } from '../../hooks/useQuote';
 import { useSwap } from '../../hooks/useSwap';
+import { usePools } from '../../hooks/usePools';
+import { Link } from 'react-router-dom';
 import {
   applySlippage,
   computePriceImpact,
@@ -53,6 +55,28 @@ export function SwapPanel() {
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
   const [showSettings, setShowSettings] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [hasSelectedInitialPair, setHasSelectedInitialPair] = useState(false);
+  const { pools, isLoading: isLoadingPools } = usePools(tokens, weth);
+
+  const availablePools = useMemo(
+    () => pools.filter((pool) => pool.reserve0 > 0n && pool.reserve1 > 0n),
+    [pools],
+  );
+  const assetMatches = useCallback((first: TokenConfig | undefined, second: TokenConfig | undefined) =>
+    !!first && !!second && resolveAssetAddress(first, weth)?.toLowerCase() === resolveAssetAddress(second, weth)?.toLowerCase(), [weth]);
+  const availableInputTokens = useMemo(
+    () => tokens.filter((token) => availablePools.some((pool) => assetMatches(token, pool.token0) || assetMatches(token, pool.token1))),
+    [assetMatches, availablePools, tokens],
+  );
+  const availableOutputTokens = useMemo(() => {
+    if (!inputToken) return [];
+    const options = availablePools.flatMap((pool) => {
+      if (assetMatches(inputToken, pool.token0)) return [pool.token1];
+      if (assetMatches(inputToken, pool.token1)) return [pool.token0];
+      return [];
+    });
+    return options.filter((token, index) => options.findIndex((candidate) => assetMatches(token, candidate)) === index);
+  }, [assetMatches, availablePools, inputToken]);
 
   const inputAmount = parseTokenAmount(inputValue, inputToken?.decimals ?? 18);
   const outputAmount = parseTokenAmount(outputValue, outputToken?.decimals ?? 18);
@@ -62,14 +86,23 @@ export function SwapPanel() {
   const resolvedOutputToken = resolveAssetAddress(outputToken, weth);
 
   useEffect(() => {
-    if (!tokens.length) return;
-    const inputStillAvailable = inputToken && tokens.some((token) => token.isNative === inputToken.isNative && token.address.toLowerCase() === inputToken.address.toLowerCase());
-    const nextInput = inputStillAvailable ? inputToken : tokens[0];
-    const outputs = pairedTokens(nextInput, tokens, weth);
-    const outputStillAvailable = outputToken && outputs.some((token) => token.isNative === outputToken.isNative && token.address.toLowerCase() === outputToken.address.toLowerCase());
+    if (!tokens.length || isLoadingPools) return;
+    if (!hasSelectedInitialPair) {
+      const availablePool = availablePools[0];
+      if (availablePool) {
+        setInputToken(availablePool.token0);
+        setOutputToken(availablePool.token1);
+      }
+      setHasSelectedInitialPair(true);
+      return;
+    }
+    const inputStillAvailable = availableInputTokens.some((token) => assetMatches(inputToken, token));
+    const nextInput = inputStillAvailable ? inputToken : availableInputTokens[0];
+    const outputs = nextInput ? availablePools.flatMap((pool) => assetMatches(nextInput, pool.token0) ? [pool.token1] : assetMatches(nextInput, pool.token1) ? [pool.token0] : []) : [];
+    const outputStillAvailable = outputs.some((token) => assetMatches(outputToken, token));
     if (!inputStillAvailable) setInputToken(nextInput);
     if (!outputStillAvailable) setOutputToken(outputs[0]);
-  }, [inputToken, outputToken, tokens, weth]);
+  }, [assetMatches, availableInputTokens, availablePools, hasSelectedInitialPair, inputToken, isLoadingPools, outputToken, tokens]);
 
   const { pairAddress, pairExists, refetch: refetchPair } = usePair(
     resolvedInputToken,
@@ -121,8 +154,7 @@ export function SwapPanel() {
   const { executeSwap, reset, phase, errorMessage, txHash, isBusy, approvalStatus, approvalHash } = useSwap(
     refreshAfterSuccess,
   );
-
-  const outputTokens = useMemo(() => pairedTokens(inputToken, tokens, weth), [inputToken, tokens, weth]);
+  useTransactionToast({ id: 'swap', operation: 'Swap', phase, txHash, errorMessage });
 
   const displayOutput =
     mode === 'exactIn'
@@ -260,7 +292,10 @@ export function SwapPanel() {
   return (
     <div className="panel">
       <div className="panel-header">
-        <h1 className="page-title">Swap</h1>
+        <div>
+          <h1 className="page-title">Swap</h1>
+          <span className="swap-live-badge"><CircleDot size={13} /> {availablePools.length} live {availablePools.length === 1 ? 'pair' : 'pairs'}</span>
+        </div>
         <button
           type="button"
           className="btn btn-ghost btn-icon"
@@ -312,10 +347,10 @@ export function SwapPanel() {
         </div>
         <div className="swap-field-row">
           <TokenSelector
-            tokens={tokens}
+            tokens={availableInputTokens}
             selected={inputToken}
             onSelect={(t) => {
-              const nextOutputs = pairedTokens(t, tokens, weth);
+              const nextOutputs = availablePools.flatMap((pool) => assetMatches(t, pool.token0) ? [pool.token1] : assetMatches(t, pool.token1) ? [pool.token0] : []);
               setInputToken(t);
               if (!outputToken || !nextOutputs.some((candidate) => candidate.address.toLowerCase() === outputToken.address.toLowerCase())) setOutputToken(nextOutputs[0]);
               setInputValue('');
@@ -352,7 +387,7 @@ export function SwapPanel() {
         </button>
       </div>
 
-      <div className={`swap-field${mode === 'exactOut' ? ' swap-field--active' : ''}`}>
+      <div className={`swap-field swap-field--output${mode === 'exactOut' ? ' swap-field--active' : ''}`}>
         <div className="swap-field-header">
           <span className="field-label">
             {mode === 'exactIn' ? 'You receive approximately' : 'You receive'}
@@ -360,7 +395,7 @@ export function SwapPanel() {
         </div>
         <div className="swap-field-row">
           <TokenSelector
-            tokens={outputTokens}
+            tokens={availableOutputTokens}
             selected={outputToken}
             onSelect={(t) => {
               setOutputToken(t);
@@ -409,14 +444,6 @@ export function SwapPanel() {
         )}
       </div>
 
-      <TxStatus
-        phase={phase}
-        txHash={txHash}
-        errorMessage={errorMessage}
-        onDismiss={reset}
-        presentation="toast"
-      />
-
       {isConnected && !inputToken?.isNative && requiredAllowance !== undefined && (
         <div className="swap-approval text-muted">
           <span>Approval: {approvalStatus === 'idle' ? (needsApproval ? 'required' : 'ready') : approvalStatus.replace('_', ' ')}</span>
@@ -428,8 +455,8 @@ export function SwapPanel() {
         <p className="hint text-muted">Connect wallet to swap.</p>
       )}
 
-      {isConnected && !pairExists && inputToken && outputToken && (
-        <p className="hint text-error">No liquidity pool for this pair.</p>
+      {availablePools.length === 0 && !isLoadingPools && (
+        <p className="hint text-muted">No live pools are available yet. <Link to="/liquidity" className="link">Create a pool</Link> to begin swapping.</p>
       )}
 
       {pairExists && !hasLiquidity && <p className="hint text-error">This pool has zero liquidity.</p>}

@@ -20,14 +20,10 @@ contract Deploy is Script {
     uint256 internal constant SEED_SWAP_INPUT = 100 ether;
 
     function run() external {
-        uint256 deployerKey = vm.envOr(
-    "PRIVATE_KEY",
-    uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80)
-);
+        uint256 deployerKey =
+            vm.envOr("PRIVATE_KEY", uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80));
         address deployer = vm.addr(deployerKey);
-        address testUser = block.chainid == 31337
-            ? TEST_USER
-            : vm.envOr("TEST_USER", deployer);
+        address testUser = block.chainid == 31337 ? TEST_USER : vm.envOr("TEST_USER", deployer);
 
         vm.startBroadcast(deployerKey);
 
@@ -48,21 +44,11 @@ contract Deploy is Script {
         token1.approve(address(router), type(uint256).max);
 
         router.addLiquidity(
-            address(token0),
-            address(token1),
-            LIQUIDITY_TOKEN0,
-            LIQUIDITY_TOKEN1,
-            0,
-            0,
-            block.timestamp + 1 hours
+            address(token0), address(token1), LIQUIDITY_TOKEN0, LIQUIDITY_TOKEN1, 0, 0, block.timestamp + 1 hours
         );
 
-        uint256 seedSwapOutput = router.calculateOutput(
-            SEED_SWAP_INPUT,
-            MomoPair(pair),
-            address(token0),
-            address(token1)
-        );
+        uint256 seedSwapOutput =
+            router.calculateOutput(SEED_SWAP_INPUT, MomoPair(pair), address(token0), address(token1));
         router.swapExactTokensForTokens(
             SEED_SWAP_INPUT,
             seedSwapOutput * 99 / 100,
@@ -87,7 +73,10 @@ contract Deploy is Script {
             '",\n',
             '  "pair": "',
             vm.toString(pair),
-            '",\n',
+            '",\n'
+        );
+        deploymentJson = string.concat(
+            deploymentJson,
             '  "weth": "',
             vm.toString(address(weth)),
             '",\n',
@@ -98,7 +87,10 @@ contract Deploy is Script {
             '    {"name": "Momo USDT", "address": "',
             vm.toString(address(token1)),
             '", "symbol": "mUSDT", "decimals": 18}\n',
-            "  ],\n",
+            "  ],\n"
+        );
+        deploymentJson = string.concat(
+            deploymentJson,
             '  "testUser": "',
             vm.toString(testUser),
             '",\n',

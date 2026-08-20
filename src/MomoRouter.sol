@@ -94,6 +94,104 @@ contract MomoRouter {
         return (amount0, amount1);
     }
 
+    /// @notice Adds liquidity for an ERC-20/WETH pool using native ETH.
+    /// @dev ETH is wrapped only inside the router; users never need to hold or approve WETH.
+    function addLiquidityETH(
+        address token,
+        uint256 amountTokenDesired,
+        uint256 amountTokenMin,
+        uint256 amountETHMin,
+        address to,
+        uint256 deadline
+    ) external payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity) {
+        if (deadline < block.timestamp) revert MomoRouter__DeadlineCrossed();
+
+        (amountToken, amountETH) = _calculateLiquidityETH(
+            token, amountTokenDesired, amountTokenMin, amountETHMin, msg.value
+        );
+        address pairAddress = MomoFactory(FACTORY).getPair(token, WETH);
+
+        IERC20(token).safeTransferFrom(msg.sender, pairAddress, amountToken);
+        IWETH(WETH).deposit{value: amountETH}();
+        IERC20(WETH).safeTransfer(pairAddress, amountETH);
+        liquidity = MomoPair(pairAddress).mint(to);
+
+        if (msg.value > amountETH) {
+            (bool success,) = payable(msg.sender).call{value: msg.value - amountETH}("");
+            if (!success) revert MomoRouter__ETHTransferFailed();
+        }
+    }
+
+    function _calculateLiquidityETH(
+        address token,
+        uint256 amountTokenDesired,
+        uint256 amountTokenMin,
+        uint256 amountETHMin,
+        uint256 amountETHDesired
+    ) private returns (uint256 amountToken, uint256 amountETH) {
+        MomoFactory factory = MomoFactory(FACTORY);
+        address pairAddress = factory.getPair(token, WETH);
+        if (pairAddress == address(0)) {
+            pairAddress = factory.createPair(token, WETH);
+        }
+
+        (uint112 reserve0, uint112 reserve1,) = MomoPair(pairAddress).getReserves();
+        uint112 reserveToken = token < WETH ? reserve0 : reserve1;
+        uint112 reserveETH = token < WETH ? reserve1 : reserve0;
+
+        if (reserveToken == 0 || reserveETH == 0) {
+            amountToken = amountTokenDesired;
+            amountETH = amountETHDesired;
+        } else {
+            uint256 optimalETH = quote(amountTokenDesired, reserveToken, reserveETH);
+            if (optimalETH <= amountETHDesired) {
+                amountToken = amountTokenDesired;
+                amountETH = optimalETH;
+            } else {
+                amountToken = quote(amountETHDesired, reserveETH, reserveToken);
+                amountETH = amountETHDesired;
+            }
+        }
+
+        if (amountToken < amountTokenMin || amountETH < amountETHMin) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+    }
+
+    /// @notice Removes ERC-20/WETH liquidity and returns native ETH to the recipient.
+    function removeLiquidityETH(
+        address token,
+        uint256 liquidity,
+        uint256 amountTokenMin,
+        uint256 amountETHMin,
+        address to,
+        uint256 deadline
+    ) external returns (uint256 amountToken, uint256 amountETH) {
+        if (deadline < block.timestamp) revert MomoRouter__DeadlineCrossed();
+
+        MomoPair pair = MomoPair(MomoFactory(FACTORY).getPair(token, WETH));
+        if (address(pair) == address(0)) revert MomoRouter__NoLiquidityPair();
+        if (pair.balanceOf(msg.sender) < liquidity) revert MomoRouter_InsufficientLiquidity();
+
+        pair.transferFrom(msg.sender, address(pair), liquidity);
+        (uint256 amount0, uint256 amount1) = pair.burn(address(this));
+        if (token < WETH) {
+            amountToken = amount0;
+            amountETH = amount1;
+        } else {
+            amountToken = amount1;
+            amountETH = amount0;
+        }
+        if (amountToken < amountTokenMin || amountETH < amountETHMin) {
+            revert MomoRouter__SlippageCheckFail();
+        }
+
+        IERC20(token).safeTransfer(to, amountToken);
+        IWETH(WETH).withdraw(amountETH);
+        (bool success,) = payable(to).call{value: amountETH}("");
+        if (!success) revert MomoRouter__ETHTransferFailed();
+    }
+
     function swapExactTokensForTokens(
         uint256 exactInput,
         uint256 amountOutMin,

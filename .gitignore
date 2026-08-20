@@ -2,6 +2,12 @@
 cache/
 out/
 
+# Foundry dependencies are installed locally as nested Git repositories.
+lib/
+
+# Generated local deployment metadata.
+deployments/
+
 # Ignores development broadcast logs
 !/broadcast
 /broadcast/*/31337/
@@ -12,6 +18,11 @@ docs/
 
 # Dotenv file
 .env
+
+# Local workspace instructions and scratch commands.
+AGENTS.md
+.github/copilot-instructions.md
+frontend/commands
 # Dependencies
 node_modules/
 

@@ -7,7 +7,7 @@ export type TokenConfig = {
   decimals: number;
   /** Native ETH is a display asset; use the router WETH address on-chain. */
   isNative?: boolean;
-  /** Short label or image URL used by the token selector. */
+  /** Token icon URL used in the token list and selector. */
   icon?: string;
 };
 
@@ -91,7 +91,7 @@ export const nativeAsset: TokenConfig = {
   symbol: 'ETH',
   decimals: 18,
   isNative: true,
-  icon: 'ETH',
+  icon: '/tokens/ether.svg',
 };
 
 /** Resolves the virtual ETH asset to the router's runtime WETH address. */
