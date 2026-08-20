@@ -332,7 +332,6 @@ contract MomoPairTest is Test {
         // Give callback contract enough tokens to repay
         //the extra 1 covers the fee for the flash swap, ensuring that the pair receives more than it lent out.
         MockERC20(address(token0)).mint(address(callee), 1e18);
-
         uint256 balanceBefore = token0.balanceOf(address(pair));
 
         pair.swap(amount0Out, amount1Out, abi.encode("flashswap"), address(callee));

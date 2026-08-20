@@ -1,4 +1,4 @@
-//SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -21,18 +21,12 @@ contract FlashSwapCallee is IMomoCallback {
     }
 
     function momoCall(address, uint256 amount0, uint256 amount1, bytes calldata) external {
-       if (amount0 > 0) {
-        token0.safeTransfer(
-            address(pair),
-            token0.balanceOf(address(this))
-        );
-    }
+        if (amount0 > 0) {
+            token0.safeTransfer(address(pair), token0.balanceOf(address(this)));
+        }
 
-    if (amount1 > 0) {
-        token1.safeTransfer(
-            address(pair),
-            token1.balanceOf(address(this))
-        );
-    }
+        if (amount1 > 0) {
+            token1.safeTransfer(address(pair), token1.balanceOf(address(this)));
+        }
     }
 }

@@ -27,7 +27,9 @@ contract MomoRouterEthLiquidityTest is Test {
     function testAddLiquidityETHWrapsOnlyInsideRouter() external {
         vm.startPrank(user);
         token.approve(address(router), 1_000 ether);
-        router.addLiquidityETH{value: 2 ether}(address(token), 1_000 ether, 1_000 ether, 2 ether, user, block.timestamp + 1);
+        router.addLiquidityETH{value: 2 ether}(
+            address(token), 1_000 ether, 1_000 ether, 2 ether, user, block.timestamp + 1
+        );
         vm.stopPrank();
 
         MomoPair pair = MomoPair(factory.getPair(address(token), address(weth)));
@@ -40,7 +42,9 @@ contract MomoRouterEthLiquidityTest is Test {
     function testRemoveLiquidityETHReturnsNativeEth() external {
         vm.startPrank(user);
         token.approve(address(router), 1_000 ether);
-        router.addLiquidityETH{value: 2 ether}(address(token), 1_000 ether, 1_000 ether, 2 ether, user, block.timestamp + 1);
+        router.addLiquidityETH{value: 2 ether}(
+            address(token), 1_000 ether, 1_000 ether, 2 ether, user, block.timestamp + 1
+        );
         MomoPair pair = MomoPair(factory.getPair(address(token), address(weth)));
         uint256 liquidity = pair.balanceOf(user);
         pair.approve(address(router), liquidity);

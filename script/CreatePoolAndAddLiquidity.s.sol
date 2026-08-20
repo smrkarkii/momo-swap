@@ -23,18 +23,9 @@ contract CreatePoolAndAddLiquidity is Script {
         MockERC20 token0 = MockERC20(vm.envAddress("TOKEN0_ADDRESS"));
         MockERC20 token1 = MockERC20(vm.envAddress("TOKEN1_ADDRESS"));
 
-        uint256 liquidityToken0 = vm.envOr(
-            "LIQUIDITY_TOKEN0",
-            DEFAULT_LIQUIDITY_TOKEN0
-        );
-        uint256 liquidityToken1 = vm.envOr(
-            "LIQUIDITY_TOKEN1",
-            DEFAULT_LIQUIDITY_TOKEN1
-        );
-        uint256 testUserBalance = vm.envOr(
-            "TEST_USER_BALANCE",
-            DEFAULT_TEST_USER_BALANCE
-        );
+        uint256 liquidityToken0 = vm.envOr("LIQUIDITY_TOKEN0", DEFAULT_LIQUIDITY_TOKEN0);
+        uint256 liquidityToken1 = vm.envOr("LIQUIDITY_TOKEN1", DEFAULT_LIQUIDITY_TOKEN1);
+        uint256 testUserBalance = vm.envOr("TEST_USER_BALANCE", DEFAULT_TEST_USER_BALANCE);
 
         vm.startBroadcast(deployerKey);
 
@@ -53,13 +44,7 @@ contract CreatePoolAndAddLiquidity is Script {
         token0.approve(address(router), type(uint256).max);
         token1.approve(address(router), type(uint256).max);
         router.addLiquidity(
-            address(token0),
-            address(token1),
-            liquidityToken0,
-            liquidityToken1,
-            0,
-            0,
-            block.timestamp + 1 hours
+            address(token0), address(token1), liquidityToken0, liquidityToken1, 0, 0, block.timestamp + 1 hours
         );
 
         vm.stopBroadcast();
