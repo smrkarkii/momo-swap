@@ -66,8 +66,3 @@ MomoRouter
 * OpenZeppelin Contracts
 * ERC-20
 
-## Status
-
-Currently working on the core contracts and testing.
-
-Once the contracts and tests are in a solid state, the next step is building the frontend and integrating the protocol with a user interface.
